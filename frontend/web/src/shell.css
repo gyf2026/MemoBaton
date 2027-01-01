@@ -108,3 +108,60 @@ nav a[data-a].previewing:not(.active){color:var(--blue);background:#ffffffcf}
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   }
 }
+
+header .languageSwitch, .legacy .login button.languageSwitch {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+}
+header .languageSwitch:is(:hover, :focus-visible),
+.legacy .login button.languageSwitch:is(:hover, :focus-visible) {
+  color: var(--blue);
+  background: #ffffffba;
+}
+header .languageSwitch { margin-block: -5px }
+@media (min-width: 541px) {
+  html:lang(en) header nav a[data-a] { font-size: 15px; line-height: 1.15; gap: 8px }
+  html:lang(en) header .move a[data-a] { padding-inline: 8px }
+}
+@media (max-width: 540px) {
+  header .languageSwitch { padding-inline: 0 }
+  header .languageSwitch svg { display: none }
+  html:lang(en) header .brand span { display: inline; font-size: 12px }
+  html:lang(en) header .brand { flex-direction: column }
+  html:lang(en) header :is(#sort, .lower) a[data-a] {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+  }
+  html:lang(en) header .move small { max-width: 100%; white-space: normal }
+}
+
+/* A setup hint needs its own line alongside the longer English labels. */
+@media (min-width: 541px) {
+  html:lang(en) #sort .move a:is([data-a="audio"], [data-a="library"]):has(small) {
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr);
+    gap: 1px 8px;
+    align-content: center;
+    min-height: 40px;
+    font-size: 14px;
+  }
+  html:lang(en) .move a:is([data-a="audio"], [data-a="library"]) svg { grid-row: 1 / 3 }
+  html:lang(en) .move a:is([data-a="audio"], [data-a="library"]) small {
+    margin: 0;
+    justify-self: start;
+    padding: 1px 4px;
+    font-size: 11px;
+  }
+}

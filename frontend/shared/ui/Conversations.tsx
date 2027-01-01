@@ -373,7 +373,7 @@ function ChatRow({
           <strong>
             <span>{title}</span>
             <small>{agent}</small>
-            <em>{r.session_id ? r.turn_count + ui(" 轮", " turns") : ui("独立记录", "Standalone record")}</em>
+            <em>{r.session_id ? r.turn_count + ui(" 轮", r.turn_count === 1 ? " turn" : " turns") : ui("独立记录", "Standalone record")}</em>
           </strong>
           {r.latest_user_preview && r.latest_user_preview !== title && (
             <span className="desc">
@@ -694,7 +694,7 @@ function ConversationsIndex(props: ListProps & { needsSetup: boolean }) {
                     <div className="bundle" key={id} style={accent(id)}>
                       <div className="flex bundle-head">
                         <ProjectTag id={id} name={name(id)} go={go} />
-                        <small className="bundle-count">{rows.length} {ui("个会话", " sessions")}</small>
+                        <small className="bundle-count">{rows.length} {ui("个会话", rows.length === 1 ? "session" : "sessions")}</small>
                         <button className="hideItem" onClick={() => hide("project:" + id, name(id))}>
                           {ui("隐藏项目", "Hide project")}
                         </button>
@@ -1008,7 +1008,7 @@ function Project(props: ListProps & { id: string }) {
       <div className="split chat-detail">
         <section>
           <h2>
-            {ui("项目对话", "Project conversations")} <small>{filtered.length} {ui("个会话", " sessions")}</small>
+            {ui("项目对话", "Project conversations")} <small>{filtered.length} {ui("个会话", filtered.length === 1 ? "session" : "sessions")}</small>
             <select aria-label={ui("筛选 Agent", "Filter agents")} value={agent} onChange={(e) => filter(e.target.value)}>
               <option value="">{ui("全部 Agent", "All agents")}</option>
               {[...new Set(rows.map((r) => r.agent))].map((a) => (
@@ -1098,13 +1098,13 @@ function Transcript(props: ListProps & { r: Chat; back: string }) {
               <span className="chat-session" title={r.session_id}>
                 {r.session_id || ui("独立记录", "Standalone record")}
               </span>
-              <span>{rows.length} {ui("轮", " turns")}</span>
+              <span>{rows.length} {ui("轮", rows.length === 1 ? "turn" : "turns")}</span>
               {r.session_id && (
                 <select aria-label={ui("显示轮次", "Show turns")} value={count} onChange={(e) => limit(Number(e.target.value))}>
                   <option value={0}>{ui("全部轮次", "All turns")}</option>
                   {[1, 2, 5, 10].map((n) => (
                     <option key={n} value={n}>
-                      {ui("最近", "Recent")} {n} {ui("轮", " turns")}
+                      {ui(`最近 ${n} 轮`, n === 1 ? "Latest turn" : `Last ${n} turns`)}
                     </option>
                   ))}
                 </select>

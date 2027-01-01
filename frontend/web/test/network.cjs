@@ -203,6 +203,7 @@ module.exports = async function network(page, nav, click, see) {
   await page.keyboard.press("Escape");
   for (const entry of ["客户端", "管理与兑换配对链接"]) {
     await click(entry);
+    await endpoint.and(page.locator("select:enabled")).waitFor();
     assert.equal(await endpoint.inputValue(), deviceUrl);
     await shot("device-" + entry);
     await page.keyboard.press("Escape");
@@ -215,6 +216,7 @@ module.exports = async function network(page, nav, click, see) {
   assert.equal(await page.locator(".networkVisit, dialog[open]").count(), 0);
   await nav("devices");
   await click("客户端");
+  await endpoint.and(page.locator("select:enabled")).waitFor();
   assert.equal(await endpoint.inputValue(), lan);
   await page.keyboard.press("Escape");
   assert.equal(issued, 0);

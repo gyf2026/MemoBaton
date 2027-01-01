@@ -1,4 +1,6 @@
 /// <reference types="vite/client" />
+import "./locale";
+import { CanResume, LanguageSwitch } from "./LanguageSwitch";
 import { lazy, Suspense, useEffect, useLayoutEffect, useState, useRef } from "react";
 import { RuleUpdates } from "../../shared/ui/RuleUpdates";
 import { createRoot } from "react-dom/client";
@@ -14,9 +16,9 @@ import {
   parsePairingLink,
   type PairingPreviewResult,
 } from "@memobaton/shared";
-import { ui } from "../../shared/src/ui.ts";
+import { english, ui } from "../../shared/src/ui.ts";
 import { PairingWarning } from "../../shared/ui/PairingOptions";
-import { OAuthConsent, consentText } from "./OAuthConsent";
+import { OAuthConsent } from "./OAuthConsent";
 import { Modal } from "../../shared/ui/Modal";
 import { HubName, useHubName } from "../../shared/ui/HubName";
 import { Session, savedHubName } from "../../shared/ui/session";
@@ -36,7 +38,7 @@ declare const __PORTS__: string[];
 const builtInTargets = __PORTS__.length
   ? __PORTS__.map((port) => ({
       id: location.origin + "/rust-" + port,
-      label: "本机 · " + port,
+      label: ui("本机 · ", "Local · ") + port,
       url: location.origin + "/rust-" + port,
     }))
   : [{ id: location.origin, label: location.host, url: location.origin }];
@@ -46,20 +48,15 @@ const consenting = location.pathname === "/oauth-consent";
 const consentHandle = consenting ? location.hash.slice(1) : "";
 if (consenting) {
   history.replaceState(null, "", location.pathname);
-  document.documentElement.lang = consentText("zh-CN", "en");
 }
 const targetCredentialStore = new BrowserStorageCredentialStore();
-
-function isChineseLocale(): boolean {
-  return typeof navigator !== "undefined" ? /^zh/i.test(navigator.language || "zh-CN") : true;
-}
 
 function Brand() {
   return (
     <div className="brand">
       <img src="./logo.png" width="39" height="39" alt="" />
       <span>MemoBaton</span>
-      <b>续记</b>
+      {!english && <b>续记</b>}
     </div>
   );
 }
@@ -83,6 +80,7 @@ function App() {
     [savedTargets, setSavedTargets] = useState<SavedTargetProfile[]>(() => loadSavedTargets()),
     [target, pick] = useState(0),
     [error, fail] = useState(""),
+    [hasTokenInput, setHasTokenInput] = useState(false),
     [busy, wait] = useState(false);
   const [pendingPair, setPendingPair] = useState<{
     baseUrl: string;
@@ -98,10 +96,6 @@ function App() {
     : mergeTargetChoices(savedTargets);
 
   useEffect(() => {
-    document.title = isChineseLocale() ? "续记 · MemoBaton" : "MemoBaton";
-  }, []);
-
-  useEffect(() => {
     const consumeLaunchTicket = (rawHash: string): boolean => {
       if (!rawHash || !rawHash.includes("launch=")) return false;
       // Strip the ticket before any request. Only keep the non-authorizing sample reference.
@@ -113,14 +107,14 @@ function App() {
       const ticket = (params.get("launch") || "").trim();
       autoConnectTried.current = true;
       if (!ticket) {
-        fail("启动链接无效，请在下方手动输入访问令牌。");
+        fail(ui("启动链接无效，请在下方手动输入访问令牌。", "Invalid launch link. Enter your access token below."));
         return true;
       }
       const first = allTargets[0];
       const baseUrl = (first?.url || location.origin).replace(/\/+$/, "");
       const addrKind = backendAddressKind(baseUrl);
       if (addrKind !== "loopback" && addrKind !== "https") {
-        fail("启动票据仅限本机或 HTTPS 使用，请通过配对链接连接。");
+        fail(ui("启动票据仅限本机或 HTTPS 使用，请通过配对链接连接。", "Launch tickets require localhost or HTTPS. Use a pairing link to connect."));
         return true;
       }
       const launchPath =
@@ -140,13 +134,13 @@ function App() {
             body: JSON.stringify({ ticket }),
           });
           if (!res.ok) {
-            fail("自动登录链接已失效或已被使用，请重新打开应用或手动输入访问令牌。");
+            fail(ui("自动登录链接已失效或已被使用，请重新打开应用或手动输入访问令牌。", "This sign-in link has expired or was already used. Reopen the app or enter your access token."));
             return;
           }
           const data = (await res.json()) as { token?: string };
           const token = typeof data?.token === "string" ? data.token.trim() : "";
           if (!token) {
-            fail("自动登录响应缺少访问令牌，请手动输入访问令牌连接。");
+            fail(ui("自动登录响应缺少访问令牌，请手动输入访问令牌连接。", "Automatic sign-in returned no access token. Enter one manually to connect."));
             return;
           }
           const next = new Session(label, baseUrl);
@@ -159,7 +153,7 @@ function App() {
             }
           }
         } catch {
-          fail("无法使用自动登录链接连接后端，请确认服务已启动或手动输入访问令牌。");
+          fail(ui("无法使用自动登录链接连接后端，请确认服务已启动或手动输入访问令牌。", "Automatic sign-in failed. Check that the hub is running or enter your access token."));
         } finally {
           wait(false);
         }
@@ -175,7 +169,7 @@ function App() {
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
       const parsed = parsePairingLink(rawHash, allTargets[0]?.url || location.origin);
       if (!parsed) {
-        setPendingPair({ baseUrl: "", secret: "", error: "配对链接格式无效" });
+        setPendingPair({ baseUrl: "", secret: "", error: ui("配对链接格式无效", "Invalid pairing link") });
         return;
       }
       setPendingPair({ baseUrl: parsed.baseUrl, secret: parsed.secret });
@@ -186,7 +180,7 @@ function App() {
           mode: "remote",
           runtime: "rust",
           baseUrl: parsed.baseUrl,
-          label: "配对预览",
+          label: ui("配对预览", "Pairing preview"),
           status: "connecting",
         },
         requestAdapter: new FetchRequestAdapter({
@@ -201,7 +195,7 @@ function App() {
             setPendingPair({
               baseUrl: parsed.baseUrl,
               secret: "",
-              error: preview.reason || preview.error || "配对链接无效、已过期或已使用",
+              error: preview.reason || preview.error || ui("配对链接无效、已过期或已使用", "This pairing link is invalid, expired, or already used."),
             });
             return;
           }
@@ -210,7 +204,7 @@ function App() {
             baseUrl: parsed.baseUrl,
             secret: allowed ? parsed.secret : "",
             preview,
-            purposeBlocked: allowed ? undefined : "请使用客户端链接。此链接尚未兑换。",
+            purposeBlocked: allowed ? undefined : ui("请使用客户端链接。此链接尚未兑换。", "Use a client pairing link. This link has not been redeemed."),
           });
         })
         .catch((err) => {
@@ -261,7 +255,7 @@ function App() {
     session.expired = () => {
       if (current.current !== session) return;
       reset();
-      fail("授权已撤销、范围变化或中心已更换。请核对地址，再使用新授权连接。");
+      fail(ui("授权已撤销、范围变化或中心已更换。请核对地址，再使用新授权连接。", "Access was revoked, permissions changed, or the hub was replaced. Verify the address and reconnect with a new token."));
     };
     const restore = session.protectView();
     return () => {
@@ -331,6 +325,7 @@ function App() {
     history.replaceState(null, "", location.pathname + location.search);
     current.current?.close();
     current.current = null;
+    setHasTokenInput(false);
     set(undefined);
     fail("");
     wait(false);
@@ -403,33 +398,36 @@ function App() {
             }
           }}
         >
-          <Brand />
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+            <Brand />
+            {!consenting && !busy && !pendingPair && !hasTokenInput && !new URLSearchParams(location.hash.slice(1)).has("sample") && <LanguageSwitch />}
+          </div>
           {pendingPair && (
             <div className="pair-banner" data-testid="hash-pair-banner">
-              <b>检测到一次性配对链接</b>
+              <b>{ui("检测到一次性配对链接", "One-time pairing link detected")}</b>
               {pendingPair.error && <small className="warn-text">{pendingPair.error}</small>}
               {pendingPair.consumed && (
                 <small className="warn-text">
-                  此一次性配对链接已被消耗，不能再次兑换；请在下方手动输入令牌重试或重新生成配对链接。
+                  {ui("此一次性配对链接已被消耗，不能再次兑换；请在下方手动输入令牌重试或重新生成配对链接。", "This pairing link was already used. Enter your token below or generate a new link.")}
                 </small>
               )}
               {pendingPair.preview && (
                 <>
-                  <small>目标实例：{pendingPair.preview?.instance_id}</small>
+                  <small>{ui("目标实例：", "Target instance: ")}{pendingPair.preview?.instance_id}</small>
                   <small>
-                    用途：{pendingPair.preview.purpose} · 名称：
-                    {pendingPair.preview.display_name || "未命名"}
+                    {ui("用途：", "Purpose: ")}{pendingPair.preview.purpose} · {ui("名称：", "Name: ")}
+                    {pendingPair.preview.display_name || ui("未命名", "Unnamed")}
                   </small>
-                  <small>权限：{(pendingPair.preview.scopes || []).join(" · ")}</small>
+                  <small>{ui("权限：", "Permissions: ")}{(pendingPair.preview.scopes || []).join(" · ")}</small>
                   <PairingWarning preview={pendingPair.preview} />
                   {pendingPair.purposeBlocked ? (
                     <>
                       <div className="visibility-banner is-warn" data-testid="pair-purpose-blocked">
-                        <strong>此链接不适用于网页控制台</strong>
+                        <strong>{ui("此链接不适用于网页控制台", "This link cannot be used in the web console")}</strong>
                         <span>{pendingPair.purposeBlocked}</span>
                       </div>
                       <button type="button" onClick={() => setPendingPair(null)}>
-                        知道了
+                        {ui("知道了", "Got it")}
                       </button>
                     </>
                   ) : (
@@ -452,7 +450,7 @@ function App() {
                                   mode: "remote",
                                   runtime: "rust",
                                   baseUrl: pendingPair.baseUrl,
-                                  label: pendingPair.preview?.display_name || "已配对后端",
+                                  label: pendingPair.preview?.display_name || ui("已配对后端", "Paired hub"),
                                   status: "connecting",
                                 },
                                 requestAdapter: new FetchRequestAdapter({
@@ -466,7 +464,7 @@ function App() {
                                 expected_instance_id: pendingPair.preview?.instance_id,
                               });
                               if (!pendingPair.preview || !matchesPreview(pendingPair.preview, claimed))
-                                throw Error("配对信息与预览不符");
+                                throw Error(ui("配对信息与预览不符", "Pairing details do not match the preview."));
                               claimedToken = claimed.token;
                               claimedLabel =
                                 claimed.display_name ||
@@ -499,7 +497,10 @@ function App() {
                               const msg = errorText(err);
                               fail(
                                 claimedToken
-                                  ? `配对链接已消耗，但连接后端失败：${msg}。请确认网络后在下方手动输入令牌重试。`
+                                  ? ui(
+                                      `配对链接已消耗，但连接后端失败：${msg}。请确认网络后在下方手动输入令牌重试。`,
+                                      `The link was redeemed, but the connection failed: ${msg}. Check your network and enter your token below to retry.`,
+                                    )
                                   : msg,
                               );
                             } finally {
@@ -507,33 +508,34 @@ function App() {
                             }
                           }}
                         >
-                          确认配对并连接
+                          {ui("确认配对并连接", "Confirm pairing and connect")}
                         </button>
                       )}
                       <button type="button" onClick={() => setPendingPair(null)}>
-                        {pendingPair.consumed ? "关闭提示" : "取消"}
+                        {pendingPair.consumed ? ui("关闭提示", "Dismiss") : ui("取消", "Cancel")}
                       </button>
                     </div>
                   )}
                 </>
               )}
-              {!pendingPair.preview && !pendingPair.error && <small>正在验证配对链接（未消耗凭证）…</small>}
+              {!pendingPair.preview && !pendingPair.error && <small>{ui("正在验证配对链接（未消耗凭证）…", "Checking the pairing link without redeeming it…")}</small>}
             </div>
           )}
-          <h1>{consenting ? consentText("登录中心以确认 MCP 授权", "Sign in to review MCP access") : "连接记忆后端"}</h1>
-          {consenting && <p>{consentText("请确认当前地址为你的中心，并使用所有者令牌登录。本次登录不会保存新令牌。", "Verify your hub address and sign in with its owner token. New tokens are not saved here.")}</p>}
+          <h1>{consenting ? ui("登录中心以确认 MCP 授权", "Sign in to review MCP access") : ui("连接记忆后端", "Connect to your memory hub")}</h1>
+          {consenting && <p>{ui("请确认当前地址为你的中心，并使用所有者令牌登录。本次登录不会保存新令牌。", "Verify your hub address and sign in with its owner token. New tokens are not saved here.")}</p>}
           {!consenting && !pendingPair && !savedTargets.length && (
-            <small>首次使用可从桌面应用打开管理界面自动登录。连接已有中心时，请使用该中心的访问令牌。仅在可信设备登录，退出会清除此中心的本机凭据。</small>
+            <small>{ui("首次使用可从桌面应用打开管理界面自动登录。连接已有中心时，请使用该中心的访问令牌。仅在可信设备登录，退出会清除此中心的本机凭据。", "Open the console from the desktop app to sign in automatically, or enter your hub’s access token. Only sign in on a trusted device. Signing out clears this hub’s credentials from this device.")}</small>
           )}
           {chosen && backendAddressKind(chosen.url) === "lan-http" && <small className="warn-text">{LAN_WARNING}</small>}
-          {chosen && !backendAddressKind(chosen.url) && <small role="alert">公网连接需要 HTTPS 地址。</small>}
+          {chosen && !backendAddressKind(chosen.url) && <small role="alert">{ui("公网连接需要 HTTPS 地址。", "Public connections require HTTPS.")}</small>}
           {consenting ? <strong>{location.origin}</strong> : <label>
-            后端
+            {ui("后端", "Hub")}
             <select
               disabled={busy}
               value={target}
               onChange={(e) => {
                 pick(+e.target.value);
+                setHasTokenInput(false);
                 fail("");
               }}
             >
@@ -545,18 +547,19 @@ function App() {
             </select>
           </label>}
           <label>
-            {consenting ? consentText("访问令牌", "Access token") : "访问令牌"}
+            {ui("访问令牌", "Access token")}
             <input
               key={chosen?.url || target}
               name="token"
+              onInput={e => setHasTokenInput(!!e.currentTarget.value)}
               disabled={busy}
               type="password"
               autoComplete="off"
-              placeholder={consenting ? consentText("所有者令牌", "Owner token") : "留空则尝试使用已保存凭据"}
+              placeholder={consenting ? ui("所有者令牌", "Owner token") : ui("留空则尝试使用已保存凭据", "Leave blank to use saved credentials")}
             />
           </label>
           <button className="primary" disabled={busy}>
-            {consenting ? (busy ? consentText("正在验证实例…", "Verifying…") : consentText("连接", "Connect")) : busy ? "正在验证实例…" : "连接"}
+            {busy ? ui("正在验证实例…", "Verifying…") : ui("连接", "Connect")}
           </button>
           <output>{error}</output>
           {!consenting && error && chosen && <InstanceCheck key={chosen.url} target={chosen} />}
@@ -577,12 +580,15 @@ function InstanceCheck({ target }: { target: SavedTargetProfile }) {
     wait(true);
     try {
       const { instance_id } = await probe.client.getInstance(ctl.signal);
-      set(!instance_id ? "地址可达，但未返回中心标识。" :
+      set(!instance_id ? ui("地址可达，但未返回中心标识。", "The address is reachable, but no hub ID was returned.") :
         target.instanceId && target.instanceId !== instance_id
-          ? "地址指向另一实例。请核对新中心，勿复用原令牌。"
-          : "中心可达 · " + instance_id + "。若登录失败，请检查授权是否已撤销。");
+          ? ui("地址指向另一实例。请核对新中心，勿复用原令牌。", "This address points to a different instance. Verify the new hub and do not reuse the old token.")
+          : ui(
+              `中心可达 · ${instance_id}。若登录失败，请检查授权是否已撤销。`,
+              `Hub reachable · ${instance_id}. If sign-in fails, check whether access has been revoked.`,
+            ));
     } catch {
-      set("无法读取中心标识。请检查服务是否启动、地址与端口，以及当前网络能否访问。");
+      set(ui("无法读取中心标识。请检查服务是否启动、地址与端口，以及当前网络能否访问。", "Could not read the hub ID. Check the service, address, port, and network connection."));
     } finally {
       clearTimeout(timer);
       probe.close();
@@ -590,7 +596,7 @@ function InstanceCheck({ target }: { target: SavedTargetProfile }) {
     }
   }
   return <div>
-    <button type="button" disabled={busy} onClick={check}>{busy ? "检测中…" : "检测地址（不发送凭据）"}</button>
+    <button type="button" disabled={busy} onClick={check}>{busy ? ui("检测中…", "Checking…") : ui("检测地址（不发送凭据）", "Check address without sending credentials")}</button>
     <small role="status">{notice}</small>
   </div>;
 }
@@ -619,7 +625,7 @@ function TargetManagerModal({
   const [err, setErr] = useState("");
 
   async function connectTo(label: string, url: string, token: string, persist = true) {
-    if (!backendAddressKind(url)) return setErr("请使用 HTTPS、本机回环或局域网私有 IP 的 HTTP 地址。");
+    if (!backendAddressKind(url)) return setErr(ui("请使用 HTTPS、本机回环或局域网私有 IP 的 HTTP 地址。", "Use HTTPS, or HTTP with localhost or a private LAN IP address."));
     setBusy(true);
     setErr("");
     const cleanUrl = url.trim().replace(/\/+$/, "");
@@ -664,7 +670,7 @@ function TargetManagerModal({
                     <small>{isCurrent ? ui("已连接", "Connected") : hasCred ? ui("已获授权 · 未连接", "Authorized · Disconnected") : ui("未连接", "Disconnected")}</small>
                   </b>
                   <small className="mono-inline">{t.url}</small>
-                  {t.instanceId && <small>实例：{t.instanceId}</small>}
+                  {t.instanceId && <small>{ui("实例：", "Instance: ")}{t.instanceId}</small>}
                 </div>
                 <div className="row" style={{ margin: 0 }}>
                   {isCurrent && <InstanceCheck target={t} />}
@@ -673,7 +679,7 @@ function TargetManagerModal({
                       type="button"
                       className="primary"
                       disabled={busy}
-                      title={hasCred ? undefined : "请在下方输入令牌后连接"}
+                      title={hasCred ? undefined : ui("请在下方输入令牌后连接", "Enter a token below to connect")}
                       onClick={() => {
                         if (hasCred) void connectTo(t.label, t.url, targetCredentialStore.get(t.url), false);
                         else {
@@ -683,12 +689,12 @@ function TargetManagerModal({
                         }
                       }}
                     >
-                      {hasCred ? "切换" : "填入地址"}
+                      {hasCred ? ui("切换", "Switch") : ui("填入地址", "Fill in address")}
                     </button>
                   )}
                   {!isCurrent && (
                     <button type="button" disabled={busy} onClick={() => onRemove(t.id)}>
-                      移除
+                      {ui("移除", "Remove")}
                     </button>
                   )}
                 </div>
@@ -717,17 +723,17 @@ function TargetManagerModal({
         </details>
 
         <details className="details-box" open>
-          <summary>添加或连接到新后端</summary>
+          <summary>{ui("添加或连接到新后端", "Add or connect to a new hub")}</summary>
           <fieldset disabled={busy}>
             <input
-              aria-label="后端名称"
-              placeholder="后端名称（如 家里 Mac）"
+              aria-label={ui("后端名称", "Hub name")}
+              placeholder={ui("后端名称（如 家里 Mac）", "Hub name (e.g. Home Mac)")}
               value={newLabel}
               onChange={(e) => setNewLabel(e.target.value)}
             />
             <input
-              aria-label="后端地址"
-              placeholder="后端地址（如 http://127.0.0.1:18781 或 https://...）"
+              aria-label={ui("后端地址", "Hub address")}
+              placeholder={ui("后端地址（如 http://127.0.0.1:18781 或 https://...）", "Hub address (e.g. http://127.0.0.1:18781)")}
               value={newUrl}
               onChange={(e) => { setNewUrl(e.target.value); setNewToken(""); }}
             />
@@ -735,8 +741,8 @@ function TargetManagerModal({
             <input
               type="password"
               autoComplete="off"
-              aria-label="访问令牌"
-              placeholder="访问令牌"
+              aria-label={ui("访问令牌", "Access token")}
+              placeholder={ui("访问令牌", "Access token")}
               value={newToken}
               onChange={(e) => setNewToken(e.target.value)}
             />
@@ -746,15 +752,15 @@ function TargetManagerModal({
               disabled={busy || !newUrl.trim() || !newToken.trim()}
               onClick={() => void connectTo(newLabel, newUrl, newToken, true)}
             >
-              {busy ? "正在验证…" : "添加并切换"}
+              {busy ? ui("正在验证…", "Verifying…") : ui("添加并切换", "Add and switch")}
             </button>
           </fieldset>
         </details>
 
-        {err && <output>{err} 当前连接未切换。</output>}
+        {err && <output>{err} {ui("当前连接未切换。", "Your current connection is unchanged.")}</output>}
         <div className="row" style={{ marginTop: 12 }}>
           <button type="button" disabled={busy} onClick={onLogout}>
-            断开当前连接并返回登录页
+            {ui("断开当前连接并返回登录页", "Disconnect and return to sign-in")}
           </button>
         </div>
       </div>
@@ -777,17 +783,26 @@ function Workspace({
 }) {
   useHubName(s);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  function canResume() {
+    // Another tab may have switched hubs or signed out since this tab connected.
+    const first = loadSavedTargets()[0];
+    const token = s.credentials.get(s.target.id);
+    return !!token && first?.url === s.target.baseUrl && first.instanceId === s.target.instanceId
+      && targetCredentialStore.get(first.url) === token;
+  }
   return (
     <>
       <Suspense
         fallback={
           <p className="empty" role="status">
-            正在打开记忆中心…
+            {ui("正在打开记忆中心…", "Opening your memory hub…")}
           </p>
         }
       >
         <RuleUpdates key={s.viewId} s={s}>
-          <Desktop s={s} switchTarget={() => setSwitcherOpen(true)} />
+          <CanResume.Provider value={canResume}>
+            <Desktop s={s} switchTarget={() => setSwitcherOpen(true)} />
+          </CanResume.Provider>
         </RuleUpdates>
       </Suspense>
       {switcherOpen && (
@@ -810,5 +825,5 @@ const invalidConsent = consenting && (
   consentHandle === "." || consentHandle === ".." || /[/?#]/.test(consentHandle)
 );
 createRoot(document.getElementById("root")!).render(invalidConsent
-  ? <p role="alert">{consentText("授权链接无效，请从客户端重新连接。", "Invalid authorization link. Reconnect from the client.")}</p>
+  ? <p role="alert">{ui("授权链接无效，请从客户端重新连接。", "Invalid authorization link. Reconnect from the client.")}</p>
   : <App />);

@@ -100,7 +100,7 @@ async function test() {
   });
   page.on("pageerror", (e) => console.log(e.name));
 
-  const desktop = await browser.newPage({ viewport: { width: 1400, height: 820 } });
+  const desktop = await browser.newPage({ locale: "zh-CN", viewport: { width: 1400, height: 820 } });
   desktop.setDefaultTimeout(6000);
   await desktop.route("**/*", (r) =>
     r

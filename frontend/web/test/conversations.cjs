@@ -92,7 +92,7 @@ async function main() {
     "/",
   );
   browser = await chromium.launch({ executablePath: process.env.CHROME_BIN });
-  const page = await browser.newPage({ viewport: { width: 1470, height: 795 } });
+  const page = await browser.newPage({ locale: "en-US", viewport: { width: 1470, height: 795 } });
   page.setDefaultTimeout(5000);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -111,13 +111,33 @@ async function main() {
   const screenshot = async (name) => {
     if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, name + ".png") });
   };
+  async function switchLanguage(button, lang) {
+    await Promise.all([
+      page.waitForEvent("load"),
+      page.getByRole("button", { name: button, exact: true }).click(),
+    ]);
+    assert.equal(await page.locator("html").getAttribute("lang"), lang);
+  }
   await page.goto(app.base);
+  await page.getByRole("button", { name: "Connect", exact: true }).waitFor();
+  await switchLanguage("简体中文", "zh-CN");
+  assert.equal(await page.title(), "续记 · MemoBaton");
   await page.locator("[name=token]").fill(owner);
   await page.getByRole("button", { name: "连接", exact: true }).click();
   await main.locator(".projectlink").filter({ hasText: "隔离相册" }).waitFor();
   await screenshot("conversation-home");
 
   await page.locator('nav a[data-a="library"]').click();
+  await main.locator(".bundle").waitFor();
+  // Switching keeps the active route, saved hub and original project text.
+  await switchLanguage("English", "en");
+  await page.locator('nav a.active[data-a="library"]').filter({ hasText: "AI conversations" }).waitFor();
+  await main.locator(".bundle").filter({ hasText: "隔离相册" }).waitFor();
+  await page.reload();
+  await main.locator(".bundle").waitFor();
+  assert.equal(await page.locator("html").getAttribute("lang"), "en");
+  assert.equal(await page.title(), "MemoBaton · AI conversations");
+  await switchLanguage("简体中文", "zh-CN");
   await main.locator(".bundle").waitFor();
   await screenshot("conversation-library");
   await main.locator(".bundle .chat-tag").click();
@@ -208,7 +228,8 @@ async function main() {
   for (let k = 0; k < 21; k++) await report(users[0], "分页原文 " + k, "long", "album");
   await page.reload();
   await main.getByRole("button", { name: "加载更多项目对话" }).click();
-  await bundle.locator("summary").filter({ hasText: "其余 32 个会话" }).waitFor();
+  await bundle.locator(".bundle-count").filter({ hasText: "33 个会话" }).waitFor();
+  assert.equal(await bundle.locator(".chat-row").count(), 33);
   await open("分页原文");
   await main.getByRole("button", { name: "查看更早的原文" }).click();
   await expectTurn("回复-分页原文 0");

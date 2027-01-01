@@ -1,3 +1,4 @@
+import { ui } from "../../shared/src/ui.ts";
 import { useWarmTabs } from "../../shared/ui/warmTabs";
 import { Fragment, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Clock, EyeOff } from "lucide-react";
@@ -20,17 +21,23 @@ import { summarizeVoiceStatus } from "../../shared/ui/domain";
 import type { Session } from "../../shared/ui/session";
 import { Activity, Search, Highlights, HighlightIcon } from "../../shared/ui/Activity";
 
+const agentSetup = ui("Agent 接入", "Agent connections");
+const organization = ui("智能整理设置", "Organization settings");
+const activities = ui("其他现实活动", "Other activities");
+const hiddenTitle = ui("已隐藏的内容", "Hidden items");
+const hiddenTask = ui("待办（暂无可见标题）", "Task (title unavailable)");
+const itemCount = (count: number) => count + ui(" 项", count === 1 ? " item" : " items");
 const settings: Partial<Record<Section, string>> = {
-  today: "首页设置",
-  library: "Agent 管理",
-  audio: "声音设置",
-  tasks: "待办与日程设置",
-  people: "人物设置",
+  today: ui("首页设置", "Home settings"),
+  library: ui("Agent 管理", "Manage agents"),
+  audio: ui("声音设置", "Voice settings"),
+  tasks: ui("待办与日程设置", "Agenda settings"),
+  people: ui("人物设置", "People settings"),
 };
 const fromHash = () =>
   Object.hasOwn(sections, location.hash.slice(1))
     ? sections[location.hash.slice(1) as Section][0]
-    : "今天";
+    : sections.today[0];
 function readList(key: string) {
   try {
     const list = JSON.parse(localStorage.getItem(key) || "[]");
@@ -53,7 +60,7 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
     return s.canListTokens && params.get("instance") === s.target.instanceId &&
       new URL(s.target.baseUrl).origin === location.origin ? params.get("sample") : null;
   });
-  const [requestedPage, setPage] = useState<string>(() => sample === undefined ? fromHash() : "语音整理");
+  const [requestedPage, setPage] = useState<string>(() => sample === undefined ? fromHash() : sections.audio[0]);
   useLayoutEffect(() => {
     if (sample !== undefined) history.replaceState(null, "", "#audio");
   }, [sample]);
@@ -69,11 +76,11 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
     return s.canListTokens;
   }
   const requested = sectionFor(requestedPage);
-  const source = s.transcriptOnly ? "语音整理" : requested && !available(requested) ? "今天" : requestedPage;
+  const source = s.transcriptOnly ? sections.audio[0] : requested && !available(requested) ? sections.today[0] : requestedPage;
   const page = visiting ? sections.network[0] : source;
   const [agendaTools, setAgendaTools] = useState<HTMLDivElement | null>(null);
   const [count, onCount] = useState(0);
-  const [modal, open] = useState("");
+  const [modal, open] = useState<"" | "search" | "hidden" | "allHidden">("");
   const [direct, connect] = useState(false);
   const [message, notice] = useState("");
   const [revision, refresh] = useState(0);
@@ -97,7 +104,7 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
       : contents;
   });
   const [openId, edit] = useState<string>();
-  const [returnPage, remember] = useState("今天");
+  const [returnPage, remember] = useState<string>(sections.today[0]);
   const main = useRef<HTMLElement>(null);
   const detail = /^(read:|p:|projects)/.test(page);
   const active =
@@ -115,12 +122,12 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
     const enabled =
       k === "watch" ? guided.data?.people_scope.watchlist : components?.transcription?.enabled;
     if (enabled == null)
-      return <small>{(k === "watch" ? guided : plugins).error ? "读取失败" : "—"}</small>;
+      return <small>{(k === "watch" ? guided : plugins).error ? ui("读取失败", "Failed") : "—"}</small>;
     return (
       <button
         className="toggle"
         role="switch"
-        aria-label={k === "audio" ? "语音识别" : "启用" + sections[k][0]}
+        aria-label={k === "audio" ? ui("语音识别", "Speech recognition") : ui("启用", "Enable ") + sections[k][0]}
         aria-checked={enabled}
         disabled={changeFeature.busy}
         onClick={() =>
@@ -138,11 +145,11 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
             }
             const result = await s.client.setSpeechRecognition(!enabled);
             plugins.reload();
-            if (!result.ok) return "未能更改语音识别，请重试。";
+            if (!result.ok) return ui("未能更改语音识别，请重试。", "Could not change speech recognition. Try again.");
             if ("ready" in result && !result.ready)
               return result.next_step === "low_power_paused"
-                ? "低功耗模式下暂停识别。"
-                : "识别模型尚未就绪，可在声音设置中查看进度。";
+                ? ui("低功耗模式下暂停识别。", "Speech recognition is paused in low power mode.")
+                : ui("识别模型尚未就绪，可在声音设置中查看进度。", "The speech model is not ready yet. Check progress in Voice settings.");
           })
         }
       />
@@ -151,18 +158,18 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
   const voice = components ? summarizeVoiceStatus(components, plugins.data?.low_power) : undefined;
   const audioHint = voice?.needsSetup
     ? voice.tone === "off"
-      ? "待开启"
+      ? ui("待开启", "Off")
       : voice.paused
-        ? "已暂停"
+        ? ui("已暂停", "Paused")
         : voice.asrReady
-          ? "分人待处理"
-          : "待配置"
+          ? ui("分人待处理", "Speakers pending")
+          : ui("待配置", "Setup needed")
     : "";
   const hints = {
     tasks: count,
-    library: directory?.needsSetup ? "待接入" : "",
+    library: directory?.needsSetup ? ui("待接入", "Connect") : "",
     audio: audioHint,
-    watch: guided.data?.people_scope.watchlist === false ? "待开启" : "",
+    watch: guided.data?.people_scope.watchlist === false ? ui("待开启", "Off") : "",
   };
   const shown = order.filter((k) => available(k) && !collapsed.has(k));
   const homeAudio = s.canReadActivity && !collapsed.has("voiceColumn");
@@ -171,7 +178,7 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
     try {
       localStorage.setItem(prefix + key, JSON.stringify([...values]));
     } catch {
-      notice("浏览器未允许保存，刷新后这些显示设置会重置。");
+      notice(ui("浏览器未允许保存，刷新后这些显示设置会重置。", "Browser storage is unavailable. These display settings will reset on reload."));
     }
   }
   function move(item: Section, target: Section) {
@@ -227,7 +234,7 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
     if (dashboard && dest === source) s.remoteSnapshots?.invalidate();
     open("");
     edit(undefined);
-    if (dest === "Agent 接入") {
+    if (dest === agentSetup) {
       connect(true);
       return;
     }
@@ -236,9 +243,9 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
     if (dest.startsWith("todo:")) {
       refresh((v) => v + 1);
       edit(dest.slice(5));
-      dest = "待办与日程";
+      dest = sections.tasks[0];
     }
-    if (dest === "设备与同步") dest = "已连接设备";
+    if (dest === ui("设备与同步", "Devices and sync")) dest = sections.devices[0];
     const key = sectionFor(dest);
     if (key) {
       if (location.hash !== "#" + key) history.pushState(null, "", "#" + key);
@@ -248,7 +255,7 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
   }
   useLayoutEffect(() => {
     document.documentElement.dataset.module = active;
-    document.title = "续记 MemoBaton · " + (detail ? "AI 交互汇总" : page);
+    document.title = ui("续记 MemoBaton · ", "MemoBaton · ") + (detail ? sections.library[0] : page);
     main.current?.scrollTo(0, page === sections.devices[0] ? deviceScroll.current : positions.current.get(page) ?? 0);
     if (!visiting) deviceScroll.current = 0;
   }, [page, active, detail]);
@@ -267,7 +274,7 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
         !document.querySelector("dialog[open],.overlay")
       ) {
         e.preventDefault();
-        open("搜索记忆");
+        open("search");
       }
     };
     window.addEventListener("hashchange", navigate);
@@ -288,8 +295,8 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
   };
   const keys = [...hidden].filter((k) => cats[active]?.includes(k.split(":")[0]));
   const hiddenTasks = useRead(async signal => {
-    if (!s.canReadTodos || (modal !== "已隐藏" && modal !== "全部已隐藏")) return new Map<string,string>();
-    const relevant = modal === "全部已隐藏" ? [...hidden] : keys;
+    if (!s.canReadTodos || (modal !== "hidden" && modal !== "allHidden")) return new Map<string,string>();
+    const relevant = modal === "allHidden" ? [...hidden] : keys;
     if (!relevant.some(k => k.startsWith("task:"))) return new Map<string,string>();
     const result = await s.client.listTodos({},signal);
     return new Map(result.items.map(t=>["task:"+t.id, t.title]));
@@ -302,19 +309,19 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
     );
     const activity = <Activity {...p} audioHint={audioHint} />;
     switch (name) {
-      case "今天":
+      case sections.today[0]:
         return (
           <div className={columns === 3 ? "home three" : "home"} style={columns < 2 ? { gridTemplateColumns: "1fr" } : undefined}>
-            {!columns && <p className="empty">暂无可见内容</p>}
+            {!columns && <p className="empty">{ui("暂无可见内容", "Nothing to show yet")}</p>}
             {s.hasAgenda && agenda}
             {s.canReadChats && <section>
               <h2>
                 <a data-a="library" href="#library">
                   <Icon name="messages-square" size={20} />
-                  AI 交互汇总
+                  {sections.library[0]}
                   <Icon name="chevron-right" />
                 </a>
-                <small>最近 24 小时</small>
+                <small>{ui("最近 24 小时", "Last 24 hours")}</small>
               </h2>
               <div className="activityFeed">
                 <ConversationContent {...p} directory={directory} />
@@ -324,9 +331,9 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
               <section>
                 <h2>
                   <Icon name="audio-lines" size={20} />
-                  其他现实活动
+                  {activities}
                   <a href="#audio" className="link" data-a="audio">
-                    全部
+                    {ui("全部", "View all")}
                     <Icon name="chevron-right" />
                   </a>
                 </h2>
@@ -335,48 +342,48 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
             )}
           </div>
         );
-      case "待办与日程":
+      case sections.tasks[0]:
         return agenda;
-      case "我的时间线":
+      case sections.time[0]:
         return activity;
-      case "语音整理":
+      case sections.audio[0]:
         return (
           <>
-            {!preview && sample === null && <p role="alert">请用原中心所有者身份核对待确认声纹。</p>}
+            {!preview && sample === null && <p role="alert">{ui("请用原中心所有者身份核对待确认声纹。", "Sign in as the owner of the original hub to review pending voiceprints.")}</p>}
             {!preview && sample && <PendingList s={s} receipt={sample} close={() => review(undefined)} />}
             {s.canListTokens && <VoiceprintIntake key={sample} s={s} go={go} />}
-            {!s.canPlaySpeech && <p role="status">当前身份只能查看授权来源的转写文字，不能回听原音。</p>}
+            {!s.canPlaySpeech && <p role="status">{ui("当前身份只能查看授权来源的转写文字，不能回听原音。", "You can read transcripts from authorized sources. Audio playback is unavailable for this account.")}</p>}
             {activity}
           </>
         );
-      case "值得留意":
+      case sections.watch[0]:
         return <Highlights {...shared} opened={!preview} />;
-      case "首页设置":
+      case settings.today:
         return (
           <section className="box settings">
-            <h2>首页显示</h2>
+            <h2>{ui("首页显示", "Home layout")}</h2>
             <div className="line">
-              其他现实活动
+              {activities}
               <Toggle
-                label="其他现实活动"
+                label={activities}
                 value={!collapsed.has("voiceColumn")}
                 change={() => toggle("voiceColumn")}
               />
             </div>
           </section>
         );
-      case "功能管理":
+      case sections.manage[0]:
         return (
           <>
             <section className="box settings">
               <h2>
                 <Icon name="blocks" size={19} />
-                内容与功能
+                {ui("内容与功能", "Content and features")}
               </h2>
               <div className="grid labels">
-                <span>功能</span>
-                <span>显示在侧栏</span>
-                <span>启用</span>
+                <span>{ui("功能", "Feature")}</span>
+                <span>{ui("显示在侧栏", "Show in sidebar")}</span>
+                <span>{ui("启用", "Enabled")}</span>
               </div>
               {order.map((k) => (
                 <div className="grid" key={k}>
@@ -385,7 +392,7 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
                     {sections[k][0]}
                   </button>
                   <Toggle
-                    label={"显示" + sections[k][0]}
+                    label={ui("显示", "Show ") + sections[k][0]}
                     value={!collapsed.has(k)}
                     change={() => toggle(k)}
                   />
@@ -393,41 +400,41 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
                 </div>
               ))}
               <output>{changeFeature.message}</output>
-              <p className="empty">拖动侧栏入口或按 Option / Alt + ↑ ↓ 排序。隐藏只影响侧栏。</p>
+              <p className="empty">{ui("拖动侧栏入口或按 Option / Alt + ↑ ↓ 排序。隐藏只影响侧栏。", "Drag a sidebar item or press Option / Alt + ↑ or ↓ to reorder. Hiding an item only removes it from the sidebar.")}</p>
             </section>
             <section className="box settings">
               <h2>
                 <Icon name="sliders-horizontal" size={19} />
-                共享设置
+                {ui("共享设置", "Shared settings")}
               </h2>
-              <button className="line" onClick={() => go("Agent 管理")}>
-                Agent 管理
+              <button className="line" onClick={() => go(settings.library!)}>
+                {settings.library}
                 <Icon name="chevron-right" />
               </button>
-              <button className="line" onClick={() => go("智能整理设置")}>
-                智能整理设置
+              <button className="line" onClick={() => go(organization)}>
+                {organization}
                 <Icon name="chevron-right" />
               </button>
-              <button className="line" onClick={() => open("全部已隐藏")}>
-                已隐藏的内容
-                <small>{hidden.size} 项</small>
+              <button className="line" onClick={() => open("allHidden")}>
+                {hiddenTitle}
+                <small>{itemCount(hidden.size)}</small>
                 <Icon name="chevron-right" />
               </button>
             </section>
           </>
         );
-      case "Agent 管理":
+      case settings.library:
         return <Agents s={s} manage {...navigation} />;
-      case "系统设置":
+      case sections.system[0]:
         return (
           <div className="systemLayout">
             <Versions s={s} go={go} core={core.data?.status?.version} />
             <section className="box settings">
-              <h2>显示与隐藏</h2>
-              <button className="line" onClick={() => open("全部已隐藏")}>
+              <h2>{ui("显示与隐藏", "Visibility")}</h2>
+              <button className="line" onClick={() => open("allHidden")}>
                 <div>
-                  已隐藏的内容
-                  <small>{hidden.size} 项（可随时恢复）</small>
+                  {hiddenTitle}
+                  <small>{itemCount(hidden.size)} {ui("（可随时恢复）", "(restore anytime)")}</small>
                 </div>
                 <Icon name="chevron-right" />
               </button>
@@ -437,17 +444,17 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
             </div>
           </div>
         );
-      case "人物":
+      case sections.people[0]:
         return <PeopleView {...shared} />;
       case sections.devices[0]:
         return (
-          <Suspense fallback={<p role="status">读取设备中…</p>}>
+          <Suspense fallback={<p role="status">{ui("读取设备中…", "Loading devices…")}</p>}>
             <Devices s={s} {...navigation} />
           </Suspense>
         );
       case sections.network[0]:
         return networkPanel();
-      case "声音设置":
+      case settings.audio:
         return (
           <VoiceSettings
             s={s}
@@ -458,24 +465,24 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
             changed={plugins.reload}
           />
         );
-      case "人物设置":
+      case settings.people:
         return <PeopleSettings s={s} go={go} />;
-      case "待办与日程设置":
+      case settings.tasks:
         return s.canListTokens ? <TodoSources s={s} /> : null;
-      case "值得留意设置":
+      case ui("值得留意设置", "Highlights settings"):
         return (
           <section className="box settings">
             <h2>
               <Icon name="sparkles" size={19} />
-              自动整理
+              {ui("自动整理", "Automatic organization")}
             </h2>
             <div className="line">
               <div>
-                值得留意
-                <small>查看待办、近期记忆和运行告警中的提醒。</small>
+                {sections.watch[0]}
+                <small>{ui("查看待办、近期记忆和运行告警中的提醒。", "See reminders from tasks, recent memories and system alerts.")}</small>
               </div>
-              <button className="link" onClick={() => go("智能整理设置")}>
-                智能整理设置
+              <button className="link" onClick={() => go(organization)}>
+                {organization}
                 <Icon name="chevron-right" />
               </button>
               {featureSwitch("watch")}
@@ -483,7 +490,7 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
             <output>{changeFeature.message}</output>
           </section>
         );
-      case "智能整理设置":
+      case organization:
         return (
           <div className="legacy">
             <Models s={s} />
@@ -515,7 +522,7 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
           main.current?.focus();
         }}
       >
-        跳到内容
+        {ui("跳到内容", "Skip to content")}
       </a>
       <div className="A" data-page={standard || "detail"}>
         <Rail
@@ -526,7 +533,7 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
           active={active}
           hints={hints}
           label={s.label}
-          status={core.error ? "连接异常" : core.data ? "已连接" : "正在验证…"}
+          status={core.error ? ui("连接异常", "Connection error") : core.data ? ui("已连接", "Connected") : ui("正在验证…", "Checking…")}
           switchTarget={switchTarget}
           preview={(key) => <Fragment key={key}>{content(sections[key][0], true)}</Fragment>}
         />
@@ -534,22 +541,22 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
           <div className="body">
             <div className="top">
               {visiting && (
-                <button className="backArrow" aria-label={"返回 " + (direct ? "Agent 接入" : source)} onClick={back}>
+                <button className="backArrow" aria-label={ui("返回 ", "Back to ") + (direct ? agentSetup : source)} onClick={back}>
                   <Icon name="arrow-left" size={21} />
                 </button>
               )}
               {!standard && !detail && (
-                <button className="backArrow" aria-label="返回" onClick={() => go(returnPage)}>
+                <button className="backArrow" aria-label={ui("返回", "Back")} onClick={() => go(returnPage)}>
                   <Icon name="arrow-left" size={21} />
                 </button>
               )}
               {!detail && (
                 <h1>
                   {page}
-                  {page === "今天" && (
+                  {page === sections.today[0] && (
                     <small>
                       {new Date()
-                        .toLocaleDateString("zh-CN", { month: "long", day: "numeric", weekday: "long" })
+                        .toLocaleDateString(ui("zh-CN", "en-US"), { month: "long", day: "numeric", weekday: "long" })
                         .replace(/(\d+)月(\d+)日/, "$1 月 $2 日　")}
                     </small>
                   )}
@@ -564,29 +571,29 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
                 )}
                 {standard === "today" && guided.data?.people_scope.watchlist && (
                   <button className="gear todayShortcut" onClick={() => go(sections.watch[0])}>
-                    <HighlightIcon s={s} hidden={hidden} />值得留意
+                    <HighlightIcon s={s} hidden={hidden} />{sections.watch[0]}
                   </button>
                 )}
                 {standard === "today" && s.canViewTimeline && (
                   <button className="gear todayShortcut" onClick={() => go(sections.time[0])}>
-                    <Clock size={19} aria-hidden="true" />时间线
+                    <Clock size={19} aria-hidden="true" />{ui("时间线", "Timeline")}
                   </button>
                 )}
                 {cats[active] && (standard || detail) && (
-                  <button className="gear hiddenLink" onClick={() => open("已隐藏")}>
+                  <button className="gear hiddenLink" onClick={() => open("hidden")}>
                     <EyeOff size={17} />
-                    已隐藏{keys.length ? " " + keys.length : ""}
+                    {ui("已隐藏", "Hidden")}{keys.length ? " " + keys.length : ""}
                   </button>
                 )}
-                {page === "AI 交互汇总" && s.canListTokens && (
-                  <button className="primary connectAgent" onClick={() => go("Agent 接入")}>
+                {page === sections.library[0] && s.canListTokens && (
+                  <button className="primary connectAgent" onClick={() => go(agentSetup)}>
                     <Icon name="plus" />
-                    接入 Agent
+                    {ui("接入 Agent", "Connect agent")}
                   </button>
                 )}
-                <button className="search" onClick={() => open("搜索记忆")}>
+                <button className="search" onClick={() => open("search")}>
                   <Icon name="search" />
-                  搜索记忆<kbd>⌘ K</kbd>
+                  {ui("搜索记忆", "Search memories")}<kbd>⌘ K</kbd>
                 </button>
                 {s.canListTokens && standard && settings[standard] && (
                   <button
@@ -595,7 +602,7 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
                     onClick={() => go(settings[standard]!)}
                   >
                     <Icon name="settings-2" />
-                    设置
+                    {ui("设置", "Settings")}
                   </button>
                 )}
               </div>
@@ -605,7 +612,7 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
               <p role="alert">
                 {core.error}
                 <button className="link" onClick={() => core.reload()}>
-                  重试
+                  {ui("重试", "Retry")}
                 </button>
               </p>
             ) : (
@@ -622,47 +629,46 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
           </div>
         </main>
       </div>
-      {modal === "搜索记忆" && <Search {...shared} close={() => open("")} />}
-      {modal === "全部已隐藏" && (
-        <Modal title="已隐藏的内容" close={() => open("")}>
+      {modal === "search" && <Search {...shared} close={() => open("")} />}
+      {modal === "allHidden" && (
+        <Modal title={hiddenTitle} close={() => open("")}>
           <p>
-            隐藏只影响列表和搜索，不会删除记录或修改 Agent 权限。需要永久清除请使用多选删除。
+            {ui("隐藏只影响列表和搜索，不会删除记录或修改 Agent 权限。需要永久清除请使用多选删除。", "Hidden items stay in storage and keep their agent permissions. To delete them permanently, select the items and choose Delete.")}
           </p>
           {hidden.size > 0 && (
             <button className="link" onClick={() => restoreAll([...hidden])}>
-              恢复全部（{hidden.size} 项）
+              {ui("恢复全部（", "Restore all (")}{itemCount(hidden.size)}{ui("）", ")")}
             </button>
           )}
           <div className="hiddenRows">
             {[...hidden].map((k) => (
               <div className="line" key={k}>
-                <div>{k.startsWith("task:") ? hiddenTasks.data?.get(k) || labels.get(k) || "待办（暂无可见标题）" : labels.get(k) || k}</div>
+                <div>{k.startsWith("task:") ? hiddenTasks.data?.get(k) || labels.get(k) || hiddenTask : labels.get(k) || k}</div>
                 <button className="link" onClick={() => restore(k)}>
-                  恢复
+                  {ui("恢复", "Restore")}
                 </button>
               </div>
             ))}
           </div>
-          {!hidden.size && <p className="empty">还没有隐藏记录。</p>}
+          {!hidden.size && <p className="empty">{ui("还没有隐藏记录。", "No hidden items yet.")}</p>}
         </Modal>
       )}
-      {modal === "已隐藏" && (
-        <Modal title={"已隐藏 · " + sections[active][0]} close={() => open("")}>
+      {modal === "hidden" && (
+        <Modal title={ui("已隐藏 · ", "Hidden · ") + sections[active][0]} close={() => open("")}>
           <p>
-            隐藏只影响列表和搜索，不会删除记录或修改 Agent
-            权限。恢复项目时，单独隐藏的对话仍会保留在这里。
+            {ui("隐藏只影响列表和搜索，不会删除记录或修改 Agent 权限。恢复项目时，单独隐藏的对话仍会保留在这里。", "Hiding items removes them from lists and search without deleting records or changing agent access. Conversations hidden separately stay hidden when you restore a project.")}
           </p>
           <div className="hiddenRows">
             {keys.map((k) => (
               <div className="line" key={k}>
-                <div>{k.startsWith("task:") ? hiddenTasks.data?.get(k) || "待办（暂无可见标题）" : labels.get(k) || k}</div>
+                <div>{k.startsWith("task:") ? hiddenTasks.data?.get(k) || hiddenTask : labels.get(k) || k}</div>
                 <button className="link" onClick={() => restore(k)}>
-                  恢复
+                  {ui("恢复", "Restore")}
                 </button>
               </div>
             ))}
           </div>
-          {!keys.length && <p className="empty">这个页面还没有隐藏记录。</p>}
+          {!keys.length && <p className="empty">{ui("这个页面还没有隐藏记录。", "No hidden items on this page.")}</p>}
         </Modal>
       )}
     </>
@@ -674,23 +680,23 @@ function Versions({ s, core, go }: { s: Session; core?: string; go: (name: strin
   const rules = useRead((a) => s.canListTokens ? s.client.getRules({}, a) : Promise.resolve(undefined));
   return (
     <section className="box settings">
-      <h2>版本与更新</h2>
+      <h2>{ui("版本与更新", "Versions and updates")}</h2>
       <div className="line">
         <div>
-          续记 MemoBaton · {s.label}
-          <small>当前实例已安装的版本</small>
+          {ui("续记 MemoBaton", "MemoBaton")} · {s.label}
+          <small>{ui("当前实例已安装的版本", "Installed on this hub")}</small>
         </div>
       </div>
       <div className="line">
-        记忆内核<small>{core ? "v" + core : "正在读取…"}</small>
+        {ui("记忆内核", "Memo Core")}<small>{core ? "v" + core : ui("正在读取…", "Loading…")}</small>
       </div>
       <div className="line">
-        桌面 Web<small>v{__WEB_VERSION__}</small>
+        {ui("桌面 Web", "Desktop Web")}<small>v{__WEB_VERSION__}</small>
       </div>
-      {s.canListTokens && <button className="line" onClick={() => go("智能整理设置")}>
+      {s.canListTokens && <button className="line" onClick={() => go(organization)}>
         <div>
-          智能整理规则
-          <small>{rules.error || (rules.data ? "v" + rules.data.rules.package.edition : "正在读取…")}</small>
+          {ui("智能整理规则", "Organization rules")}
+          <small>{rules.error || (rules.data ? "v" + rules.data.rules.package.edition : ui("正在读取…", "Loading…"))}</small>
         </div>
         <Icon name="chevron-right" />
       </button>}

@@ -1,5 +1,6 @@
-import { ui } from "../../shared/src/ui.ts";
+import { english, ui } from "../../shared/src/ui.ts";
 import { useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from "react";
+import { LanguageSwitch } from "./LanguageSwitch";
 import { Icon } from "../../shared/ui/Visual";
 import { sections, type Section } from "../../shared/ui/sections";
 
@@ -118,7 +119,7 @@ export function Rail({ go, order, active, label, hints, move, switchTarget, prev
         <div className="brand">
           <img src="./logo.png" width="39" height="39" alt="" />
           <span>MemoBaton</span>
-          <b>{ui("续记", "MemoBaton")}</b>
+          {!english && <b>续记</b>}
         </div>
         <nav aria-label={ui("内容", "Content")} id="sort">
           {order.map((k, i) => (
@@ -134,6 +135,7 @@ export function Rail({ go, order, active, label, hints, move, switchTarget, prev
         {manage && <nav aria-label={ui("管理", "Manage")} className="lower">
           {lower.map((k) => link(k))}
         </nav>}
+        <LanguageSwitch />
         <button className="instance" aria-label={ui("切换记忆中心 · ", "Switch hub · ") + label} onClick={switchTarget}>
           <Icon name="monitor" size={20} />
           <div>

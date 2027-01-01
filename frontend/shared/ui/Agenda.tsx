@@ -476,7 +476,7 @@ function useTodos({ s, hidden, hide }: Scope, projectId?: string) {
           ) : mode === "project" ? (
             <small>
               {when(t)}
-              <em>{source}</em>
+              {source && <em> · {source}</em>}
             </small>
           ) : (
             <small>{[source, project, !localDayKey(t.due) && t.due].filter(Boolean).join(" · ")}</small>

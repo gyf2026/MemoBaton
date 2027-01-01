@@ -143,39 +143,39 @@ async function main() {
     executablePath: process.env.CHROME_BIN,
     args: ["--disable-background-networking"],
   });
-  // The same owner-issued link can be confirmed in either web client.
-  for (const management of [false, true]) {
+  // Client links grant owner access. Show the warning before claiming in either language.
+  for (const locale of ["zh-CN", "en-US"]) {
+    const zh = locale === "zh-CN";
     const invite = await (await a.post("admin/pairing-links", a.owner, {
-      base_url: "http://127.0.0.1:" + a.p, purpose: "mobile_client", management,
+      base_url: "http://127.0.0.1:" + a.p, purpose: "mobile_client",
     })).json();
-    const tab = await browser.newPage();
+    const tab = await browser.newPage({ locale });
     tab.setDefaultTimeout(6000);
     await tab.route("**/*", (r) => r.request().url().startsWith(url + "/") ? r.continue() : r.abort());
     let claims = 0;
     tab.on("request", (r) => { if (r.url().endsWith("/api/pair/claim")) claims++; });
     await tab.goto(url + "/" + new URL(invite.url).hash);
-    const confirm = tab.getByRole("button", { name: "确认配对并连接" });
+    const confirm = tab.getByRole("button", { name: zh ? "确认配对并连接" : "Confirm pairing and connect" });
     await confirm.waitFor();
-    assert.equal(await tab.getByText(/完整所有者权限|full owner access/).count(), Number(management));
+    assert.equal(await tab.getByText(zh ? /完整所有者权限/ : /full owner access/).count(), 1);
     assert(!new URL(tab.url()).hash);
     assert.equal(claims, 0);
     const received = tab.waitForResponse((r) => r.url().endsWith("/api/context/get_my_permissions"));
     await confirm.click();
     const identity = await (await received).json();
-    assert.equal(identity.scopes.includes("admin"), management);
-    assert.equal(identity.scopes.includes("owner"), management);
+    assert.deepEqual(identity.scopes, ["owner"]);
     assert.equal(claims, 1);
     await tab.locator('nav [data-a="today"]').waitFor();
-    assert.equal(await tab.locator("nav [data-a=system]").count(), Number(management));
-    if (management) {
+    assert.equal(await tab.locator("nav [data-a=system]").count(), 1);
+    if (zh) {
       await tab.locator("nav [data-a=manage]").click();
       await tab.getByRole("button", { name: "Agent 管理", exact: true }).click();
       await tab.locator(".agentAccess [role=switch]").waitFor();
     }
     await tab.close();
   }
-  console.log("PASS desktop Web basic and paired owner grants, explicit claim and Agent settings");
-  page = await browser.newPage();
+  console.log("PASS desktop Web bilingual paired owner grants, explicit claim and Agent settings");
+  page = await browser.newPage({ locale: "zh-CN" });
   page.setDefaultTimeout(4200);
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.name));

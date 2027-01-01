@@ -1,6 +1,6 @@
 # Changes and verification / 版本与验证
 
-See [recording behavior](docs/RECORDING.zh-CN.md), [API](docs/RUST_API_CONTRACT.md) and [build steps](docs/BUILD.zh-CN.md).
+See [recording behavior](docs/RECORDING.md) ([中文](docs/RECORDING.zh-CN.md)), [API](docs/RUST_API_CONTRACT.md) and [build steps](docs/BUILD.zh-CN.md).
 
 ## Unreleased / 尚未发布
 

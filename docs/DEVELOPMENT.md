@@ -1,37 +1,52 @@
-# Architecture and plugin development
+# Architecture & Plugin Development
 
-[Documentation](README.md) · [架构与插件](#架构与插件) · [Contribution guide](../CONTRIBUTING.md) · [API contract](RUST_API_CONTRACT.md)
+[中文版](DEVELOPMENT.zh-CN.md) · [Documentation](README.md) · [Contributing](../CONTRIBUTING.md) · [API Contract](RUST_API_CONTRACT.md)
+
+## Architecture overview
+
+```mermaid
+flowchart TB
+  Clients["AI Clients\n(MCP HTTP · stdio · OAuth · Skill)"] --> Server["memobaton-server\n(axum HTTP · policy · tools)"]
+  Web["frontend/web (Desktop)"] --> Server
+  Mobile["frontend/mobile (Web & WebView)"] --> Server
+  Server --> Core["memobaton-core\n(SQLite · handoff · search · organizer · plugins)"]
+  DesktopHost["rust/desktop\n(macOS / Windows host & capture)"] --> Server
+  AndroidHost["android\n(ARM64 host, tsnet & offline queue)"] --> Server
+```
+
+| Directory | Purpose |
+|---|---|
+| `rust/` | Primary Cargo workspace: `memobaton-core` and `memobaton-server` ([README](../rust/README.md)) |
+| `rust/desktop/` | Independent Cargo workspace for the macOS & Windows companion ([README](../rust/desktop/README.md)) |
+| `frontend/shared/` | Shared TypeScript SDK (`@memobaton/shared`), adapters, and UI primitives |
+| `frontend/web/` | Official desktop Web console ([README](../frontend/web/README.md)) |
+| `frontend/mobile/` | Official mobile Web UI (browser & Android WebView) |
+| `android/` | Pure-Rust ARM64 Android host (`rustOnly`) ([README](../android/README.md)) |
+| `firmware/` | Experimental ESP32 capture firmware references |
+| `skills/` | Portable MCP and HTTP Agent Skills |
+| `website/` | Static product landing page ([README](../website/README.md)) |
 
 ## Follow a handoff through the code
 
-1. An assistant connects through HTTP MCP, the [stdio bridge](../rust/crates/memobaton-server/src/stdio.rs) or HTTP Skill. The [client generator](../rust/crates/memobaton-server/src/connect.rs) produces configuration templates.
-2. The [server](../rust/crates/memobaton-server/src/api.rs) authenticates the caller. [Tool handlers](../rust/crates/memobaton-server/src/tools.rs) and [policy](../rust/crates/memobaton-server/src/policy.rs) determine what the caller can discover and do.
-3. A `report` carries the approved user turn, public reply and stable session and message IDs. [Project matching](../rust/crates/memobaton-core/src/projects.rs) can use repository and workspace metadata. [Core](../rust/crates/memobaton-core/src/) persists the record in SQLite. A duplicate retry must reuse its identifiers.
-4. The next assistant calls `get_handoff`. The [handoff implementation](../rust/crates/memobaton-core/src/handoff.rs) returns a bounded history sample, requirements and progress. Use the advertised cursors to fill material gaps. A report does not change a task's status.
-
-| Layer | Where to work |
-|---|---|
-| Primary Rust workspace | [Core and server](../rust/README.md) · [recovery](../rust/crates/memobaton-core/src/recovery.rs) |
-| Web and mobile | [Shared client](../frontend/shared/src/client.ts), [adapters](../frontend/shared/src/adapters.ts) and [UI](../frontend/shared/ui/) · [Web](../frontend/web/) · [Mobile](../frontend/mobile/) |
-| Host integrations | [Independent desktop workspace](../rust/desktop/README.md) · [Android Java and Rust host](../android/README.md) |
-| Deployment | [Dockerfile](../rust/Dockerfile) · [Compose](../rust/docker-compose.yml) · [source build guide in Chinese](BUILD.zh-CN.md) |
-| Product website | [Local preview and static build](../website/README.md) |
+1. An assistant connects via Streamable HTTP MCP, the [stdio bridge](../rust/crates/memobaton-server/src/stdio.rs), or HTTP Skill. The [client generator](../rust/crates/memobaton-server/src/connect.rs) emits token-free config templates.
+2. The [server](../rust/crates/memobaton-server/src/api.rs) authenticates the caller. [Tool handlers](../rust/crates/memobaton-server/src/tools.rs) and [policy](../rust/crates/memobaton-server/src/policy.rs) enforce category and source permissions.
+3. A `report` stores the approved user turn, public reply, and stable session/message IDs. [Project matching](../rust/crates/memobaton-core/src/projects.rs) resolves repos and workspaces. [Core](../rust/crates/memobaton-core/src/) persists records in SQLite with idempotent retries.
+4. The next assistant calls `get_handoff`. [Handoff logic](../rust/crates/memobaton-core/src/handoff.rs) returns a bounded sample of original turns, requirements, and progress with cursors for gaps. A report never mutates task status on its own.
 
 ## Extend a built-in capability
 
-Start with the [plugin contract](../rust/crates/memobaton-core/src/plugin_contract.rs) and [registry](../rust/crates/memobaton-core/src/plugins.rs). The registry is compiled into Core. Adding a new implementation currently involves a source change and rebuild.
+Capabilities are registered in [plugin_contract.rs](../rust/crates/memobaton-core/src/plugin_contract.rs) and [plugins.rs](../rust/crates/memobaton-core/src/plugins.rs) (compiled into Core):
 
-1. Decide whether an existing component can provide the behavior. For a new capability, define its ID, requirements, permissions and execution location. Compare `transcription` or `semantic` in the registry.
-2. Bind platform-specific behavior to the [host capabilities](../rust/crates/memobaton-core/src/host.rs). Keep the hub usable without optional microphones, models or external providers. For model assets, use the [resource manager](../rust/crates/memobaton-core/src/resources.rs).
-3. Track **enabled**, **installed**, **loaded** and **running_workers** separately. Check `effective_state` and `last_error` when diagnosing a feature that is enabled but unavailable. Test missing dependencies, low power, disable, re-enable and restart.
-4. Keep access decisions on the server. Update the [API contract](RUST_API_CONTRACT.md), shared SDK and both UI entry points when the public behavior changes. Cover denied requests, source filtering, retries and revocation. Never send sample user data to a provider without authorization.
+1. Check if an existing component covers your use case. For a new capability, define its ID, dependencies, permissions, and execution location (compare `transcription` or `semantic`).
+2. Bind OS-specific behavior through [host.rs](../rust/crates/memobaton-core/src/host.rs) and model downloads through [resources.rs](../rust/crates/memobaton-core/src/resources.rs). Keep core handoffs working without optional microphones, models, or external APIs.
+3. Track **enabled**, **installed**, **loaded**, and **running_workers** independently. Surface errors via `effective_state` and `last_error`. Test missing dependencies, low power, disable/re-enable, and restart.
+4. Keep all access decisions on the server. Update [RUST_API_CONTRACT.md](RUST_API_CONTRACT.md), `@memobaton/shared`, and both frontends when public behavior changes.
 
-## Run the checks
+## Run verification checks
 
-Use the [contribution checklist](../CONTRIBUTING.md) for frontend, desktop and Android commands. Build both frontends before the recovery check. For server tests, start at the repository root. Use Python 3 and uv for the transport checks.
+Build both frontends before running install-recovery checks. From `rust/`:
 
 ```sh
-cd rust
 export MEMOBATON_DISABLE_AUTO_MODEL_DOWNLOAD=1
 cargo test --locked
 cargo build --locked
@@ -40,27 +55,12 @@ uv run --no-project --with mcp==2.3.0 python scripts/test_mcp_sdk.py
 python3 scripts/xplat_rust_verify.py --bin target/debug/memobaton-server
 ```
 
-On macOS, also run `python3 scripts/verify_install_recovery.py --bin target/debug/memobaton-server` from `rust/`. On Linux, follow the runtime staging step in the [test workflow](../.github/workflows/test.yml) before that command. For local browser development, use an isolated data directory and set an explicit proxy target following the [Web guide](../frontend/web/README.md).
+On macOS, also run `python3 scripts/verify_install_recovery.py --bin target/debug/memobaton-server`. On Linux, stage the runtime first as shown in [test.yml](../.github/workflows/test.yml). See [CONTRIBUTING.md](../CONTRIBUTING.md) for frontend, desktop, and Android test commands.
 
-The [release workflow](../.github/workflows/release.yml) builds server archives, desktop packages and Android APKs. Leave the manual tag field empty for a build without publication. A pushed `v*` tag or explicit tag input can publish a release. The [web package workflow](../.github/workflows/web-package.yml) builds versioned desktop Web resources.
+## Release workflows
 
-Before distributing binaries, check their licenses, signatures and checksums. macOS uses ad-hoc signing unless a signing identity is configured. Android falls back to an unsigned release APK without signing credentials. Verify microphone permissions, background behavior, startup and playback on real hardware.
+- [release.yml](../.github/workflows/release.yml): Builds server archives (Linux x86_64, macOS arm64/x64, Windows x64), desktop companions (macOS arm64/x64, Windows x64), and the Android ARM64 APK. Leaving the manual `tag` input empty runs a dry build without publishing; pushing a `v*` tag or specifying a tag publishes a GitHub Release with `SHA256SUMS.txt`.
+- [web-package.yml](../.github/workflows/web-package.yml): Builds versioned desktop Web assets.
+- [website.yml](../.github/workflows/website.yml): Builds and checks docs and the static website; publishing to GitHub Pages requires a manual dispatch on `main`.
 
----
-
-## 架构与插件
-
-一次接续由多个客户端连接同一个中心完成。助手通过 MCP HTTP、stdio 桥或 HTTP Skill 发起请求。[服务端](../rust/crates/memobaton-server/src/api.rs)核对身份与权限，[核心](../rust/crates/memobaton-core/src/)将获准的用户原话、公开答复和来源信息保存在 SQLite。重试要复用会话和消息 ID。后续助手通过 `get_handoff` 读取需求、进展和有限历史，再按需补查。上报回执与正式待办状态分开处理。
-
-[桌面网页](../frontend/web/)和[移动网页](../frontend/mobile/)独立构建，复用[共享 SDK](../frontend/shared/src/)和[界面模块](../frontend/shared/ui/)。[桌面伴侣](../rust/desktop/README.md)使用独立 Cargo 工作区。[Android 宿主](../android/README.md)由 Java 适配设备能力，打包 Rust 服务程序、双端网页和运行库。
-
-### 扩展内置能力
-
-1. 先读[插件契约](../rust/crates/memobaton-core/src/plugin_contract.rs)和[注册表](../rust/crates/memobaton-core/src/plugins.rs)。优先复用现有组件。新增实现要声明依赖、权限和执行位置，修改源码后重新构建。
-2. 平台差异交给[宿主](../rust/crates/memobaton-core/src/host.rs)，模型交给[资源管理](../rust/crates/memobaton-core/src/resources.rs)。没有模型、麦克风或外部服务时，中心仍应能接续对话。
-3. 分别核对启用、安装、加载和后台执行情况。检查依赖缺失、低电量、停用、重启与恢复。外部处理必须经过用户授权。
-4. 权限由服务端决定。公开接口变化时同步更新[契约](RUST_API_CONTRACT.md)、SDK 和双端界面。覆盖来源限制、撤权、拒绝与重复请求。
-
-### 验证与发版
-
-从[源码构建](BUILD.zh-CN.md)和[贡献指南](../CONTRIBUTING.md)开始，再按[测试命令](#run-the-checks)验证跨接口接续、安装与恢复。前端开发使用隔离数据目录和明确的代理地址。手动运行[发布工作流](../.github/workflows/release.yml)时，留空标签可只构建。推送 `v*` 标签或手动填写标签可能发布版本。分发前核对许可、签名和校验和。正式录音、后台调度、开机启动和播放仍应在目标设备验证。
+Before distributing binaries, verify licenses, signatures, and checksums. macOS uses ad-hoc signing unless `MACOS_SIGN_IDENTITY` is configured; Android produces an unsigned release APK unless signing secrets are configured.

@@ -78,7 +78,7 @@ for script in ("install-macos.sh", "install-windows.ps1"):
     if len(commands) != 1 or f"<code>{commands[0]}</code>" not in homepage:
         errors.append(f"Missing or inconsistent one-line installer for {script}")
         continue
-    for guide in ("README.zh-CN.md", "docs/GETTING_STARTED.md"):
+    for guide in ("README.zh-CN.md", "docs/GETTING_STARTED.md", "docs/GETTING_STARTED.zh-CN.md"):
         if commands[0] not in Path(guide).read_text(encoding="utf-8").splitlines():
             errors.append(f"{guide} should include the same command for {script}")
 

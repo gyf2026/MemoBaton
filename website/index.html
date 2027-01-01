@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MemoBaton — A simple, self-hosted memory and context hub that puts you in control</title>
-  <meta name="description" content="Keep your AI conversations, meeting decisions and tasks in a hub you control. Start on one device, pair your phone, and pick up where you left off without an extra language model.">
+  <title>MemoBaton — Pass the baton across every AI</title>
+  <meta name="description" content="A self-hosted memory and context hub for your AI assistants and real-world voice. Keep decisions, corrections, tasks, and meeting context on hardware you own — zero extra LLM API keys required.">
   <script>
     // Select the locale before the browser paints the hero or loads the screenshots.
     const preferred = new URLSearchParams(location.search).get('lang') || navigator.language
@@ -25,11 +25,12 @@
 <header class="wrap">
   <a class="brand" href="#top"><img src="../docs/assets/memobaton-icon.png" alt="" width="36" height="36">MemoBaton</a>
   <nav id="nav">
-    <a href="#features"><span lang="en">Features</span><span lang="zh">产品功能</span></a>
-    <a href="#setup"><span lang="en">Setup</span><span lang="zh">安装接入</span></a>
-    <a href="#privacy"><span lang="en">Privacy</span><span lang="zh">数据隐私</span></a>
+    <a href="#features"><span lang="en">Features</span><span lang="zh">核心特性</span></a>
+    <a href="#setup"><span lang="en">Install</span><span lang="zh">安装部署</span></a>
+    <a href="#privacy"><span lang="en">Privacy</span><span lang="zh">隐私与边界</span></a>
     <a href="#faq"><span lang="en">FAQ</span><span lang="zh">常见问题</span></a>
-    <a href="https://github.com/gyf2026/MemoBaton/blob/main/docs/README.md"><span lang="en">Docs</span><span lang="zh">文档中心</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+    <a lang="en" href="https://github.com/gyf2026/MemoBaton/blob/main/docs/README.md">Docs<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+    <a lang="zh" href="https://github.com/gyf2026/MemoBaton/blob/main/docs/README.zh-CN.md">文档中心<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
   </nav>
   <div class="tools">
     <button id="lang"><svg class="icon" aria-hidden="true"><use href="#language"/></svg><span lang="en">中文</span><span lang="zh">English</span></button>
@@ -43,14 +44,14 @@
 <main id="main">
   <section class="wrap hero">
     <div class="intro">
-      <div class="platformLine">Android <i></i> Windows <i></i> macOS <i></i> Docker <i></i> Linux</div>
-      <h1><span lang="en">Your choice of AI.<br>Your memory.</span><span lang="zh">用哪个 AI，<br>记忆都归你。</span></h1>
-      <p lang="en"><strong>A simple, self-hosted memory and context hub that puts you in control.</strong> Ask a connected assistant to save a decision. On your phone or computer, pick up where you left off. No extra language model required.</p>
-      <p lang="zh"><strong>由你掌控，简单易用的个人记忆与上下文中心。</strong>告诉已接入的助手“记住这次改动”，下次在手机或电脑上问“上次定了什么？”就能接着做。基础接续无需额外配置大模型。</p>
+      <div class="platformLine">Android <i></i> macOS <i></i> Windows <i></i> Docker <i></i> Linux <i></i> ESP32</div>
+      <h1><span lang="en">Pass the baton<br>across every AI.</span><span lang="zh">换哪个 AI，<br>都不用从头讲一遍。</span></h1>
+      <p lang="en"><strong>A self-hosted memory and context hub for your AI assistants and real-world voice.</strong> Keep decisions, corrections, tasks, and meeting context on hardware you own. Works out of the box with zero extra LLM API keys.</p>
+      <p lang="zh"><strong>由你掌控的跨 AI 记忆与现实上下文中心。</strong>把对话、需求改动、待办和线下会议决定统一存到你自己的设备上。换软件、换设备、换模型，开箱即用，无需额外大模型 API Key。</p>
       <div class="actions">
-        <a href="#setup" class="primary"><span lang="en">Get started</span><span lang="zh">开始使用</span></a>
+        <a href="#setup" class="primary"><span lang="en">Get started</span><span lang="zh">立即安装</span></a>
         <a lang="en" class="watch" data-preview="gif" href="../docs/assets/demo/handoff.gif"><svg class="icon" aria-hidden="true"><use href="#play"/></svg>Watch a handoff</a>
-        <a lang="zh" class="watch" data-preview="gif" href="../docs/assets/demo/handoff.zh-CN.gif"><svg class="icon" aria-hidden="true"><use href="#play"/></svg>观看交接演示</a>
+        <a lang="zh" class="watch" data-preview="gif" href="../docs/assets/demo/handoff.zh-CN.gif"><svg class="icon" aria-hidden="true"><use href="#play"/></svg>观看接力演示</a>
       </div>
     </div>
     <figure class="handoff">
@@ -65,30 +66,30 @@
         <p lang="en">“The demo moved to Thursday. Test it offline on Wednesday.”</p>
         <p lang="zh">“演示提前到周四了，周三先断网彩排。”</p>
       </div>
-      <figcaption class="sr"><span lang="en">An original requirement and a schedule change you saved from two assistants.</span><span lang="zh">你从两个助手中保存的原始要求和后续调整。</span></figcaption>
+      <figcaption class="sr"><span lang="en">An original requirement and a schedule change saved from two assistants.</span><span lang="zh">从两个助手中保存的原始要求和后续调整。</span></figcaption>
     </figure>
   </section>
 
   <section id="features" class="surface section">
     <div class="wrap">
       <div class="row">
-        <h2 lang="en">Keep the context<br>behind each decision.</h2>
-        <h2 lang="zh">日期改了，<br>离线要求还在。</h2>
-        <p lang="en">On your phone, you saved a note about the venue. At your computer, you changed the date. When you ask an authorized assistant to prepare a checklist, it can see that Thursday replaced Friday and the demo still needs to work offline.</p>
-        <p lang="zh">用手机记下会场没网，回到电脑前改了演示日期。下次请获授权的助手准备清单时，它能从你保存的记录中看出，日期从周五改到了周四，离线演示的要求依然有效。</p>
+        <h2 lang="en">Original words.<br>Every correction kept.</h2>
+        <h2 lang="zh">以原话为依据，<br>改过的要求不错漏。</h2>
+        <p lang="en">Unlike black-box summaries that lose nuance, MemoBaton keeps your original turns and timestamps. When you change the demo date from Friday to Thursday, the offline requirement stays intact — and authorized assistants can verify both directly.</p>
+        <p lang="zh">不同于容易丢失细节的黑盒摘要，MemoBaton 完整保留你的原话与时间线。把演示从周五改到周四时，“离线运行”的条件依然有效，获授权的助手可直接核对原文。</p>
       </div>
       <div class="features">
-        <div><h3 lang="en">Choose where it lives</h3><h3 lang="zh">自己选设备，自己保管</h3>
-          <p lang="en">Host your hub on Android, Windows, macOS or Linux, or deploy it with Docker. Pair your devices with that hub to access your records on the go.</p>
-          <p lang="zh">安卓手机、Windows 电脑和 Mac 都能独立运行记忆中心，也可以部署在 Linux 服务器或 Docker 上。其他设备配对到这个中心，就能随时查阅。</p></div>
-        <div><h3 lang="en">Include spoken decisions</h3><h3 lang="zh">让会上的决定也有记录</h3>
-          <p lang="en">Record on your phone and let your remote hub transcribe and summarize the meeting. Grant an agent access to activity summaries when useful. Transcripts require separate permission.</p>
-          <p lang="zh">手机录音，交给配置好语音识别和整理功能的远端中心处理。需要时，授权 Agent 把会议摘要用作上下文。读取逐字转写需要单独授权。</p></div>
-        <div><h3 lang="en">Set access for each agent</h3><h3 lang="zh">每个助手，分别授权</h3>
-          <p lang="en">Let Muse add tasks and Dots read them. If you want Dots to plan around your writing time, grant access to the relevant profile sources too.</p>
-          <p lang="zh">可以让 Muse 添加待办，只让 Dots 查看。希望 Dots 排日程时也考虑你上午写作的习惯，再授权它读取相应来源的个人画像。</p></div>
+        <div><h3 lang="en">One Rust hub, even on a phone</h3><h3 lang="zh">纯 Rust 单核，手机就能当中心</h3>
+          <p lang="en">A single lightweight binary + SQLite — no Postgres or vector DB stack. Run it on an ARM64 Android phone (with LAN &amp; Tailscale), macOS, Windows, Linux, or Docker.</p>
+          <p lang="zh">单个轻量程序 + SQLite，无需数据库全家桶。ARM64 安卓手机（内置局域网与 Tailscale）、macOS、Windows、Linux 或 Docker 都能直接跑。</p></div>
+        <div><h3 lang="en">Real-world voice &amp; ESP32</h3><h3 lang="zh">现实语音与 ESP32 硬件</h3>
+          <p lang="en">Record on Android, macOS, Windows, or experimental ESP32 firmware with offline queues. Transcribe locally with Sherpa ONNX, distinguish speakers, and click any line to replay audio.</p>
+          <p lang="zh">支持手机、电脑及实验性 ESP32 固件离线录音与补传，本地 Sherpa ONNX 转写、声纹区分，点一下转写就能回听当时原音。</p></div>
+        <div><h3 lang="en">Zero extra LLM, strict scopes</h3><h3 lang="zh">零额外模型，细粒度授权</h3>
+          <p lang="en">Search, project matching, tasks, and handoffs work without any extra API key. Grant each assistant separate access across project, commitments, activity, transcript text, and profile.</p>
+          <p lang="zh">无需额外模型订阅即可检索、追踪待办和交接。按项目、待办、活动摘要、逐字转写与画像分别授权，原始录音永远只归你自己。</p></div>
       </div>
-      <h3 class="projectDemo"><span lang="en">From Claude to Codex · A project handoff</span><span lang="zh">从 Claude 到 Codex，接着做同一个项目</span></h3>
+      <h3 class="projectDemo"><span lang="en">From Claude to Codex · A real handoff workflow</span><span lang="zh">从 Claude 到 Codex · 接力同一个项目</span></h3>
       <div class="screens" lang="en">
         <a href="../docs/assets/demo/desktop.png" data-preview="desktop">
           <img loading="lazy" src="../docs/assets/demo/desktop.png" alt="MemoBaton desktop project view" width="1440" height="900">
@@ -105,27 +106,28 @@
           <img loading="lazy" src="../docs/assets/demo/mobile.zh-CN.png" alt="MemoBaton 手机界面" width="390" height="844">
         </a>
       </div>
-      <p class="note" lang="en">Screenshots and demo use fictional project data. Select an image to enlarge it.</p>
-      <p class="note" lang="zh">截图和演示使用虚构项目数据。点击图片可放大查看。</p>
+      <p class="note" lang="en">Select any screenshot to enlarge. Demo conversations use fictional data.</p>
+      <p class="note" lang="zh">点击截图可放大查看，示例对话为虚构演示数据。</p>
     </div>
   </section>
 
   <section class="section wrap" id="setup">
-    <h2 lang="en">Start with one device.</h2><h2 lang="zh">有一台设备，就能开始。</h2>
+    <h2 lang="en">Start with one device.</h2><h2 lang="zh">一台设备，就能开始。</h2>
     <div class="step">
       <div>
-        <h3 lang="en">Choose where to run it</h3><h3 lang="zh">选择运行设备</h3>
-        <p lang="en">An ARM64 Android phone can host the hub on its own. On Mac or Windows, use the desktop installer after the first release. You can also run Docker or build from source.</p>
-        <p lang="zh">一部 ARM64 安卓手机就能独立运行中心。首版发布后，Mac 和 Windows 可用一条命令安装桌面版。也可以用 Docker 部署或从源码构建。</p>
-        <p lang="en">To add a second device, make sure it can reach the hub. Under Connected devices, create a one-time pairing link. Scan the QR code on Android or paste the link. Only pair devices you trust.</p>
-        <p lang="zh">想在另一台设备上继续？先确认它能访问中心，在「已连接设备」生成一次性配对链接。安卓端可扫码，也可以粘贴链接。只为自己信任的设备配对。</p>
-        <a class="more" href="https://github.com/gyf2026/MemoBaton/blob/main/docs/GETTING_STARTED.md"><span lang="en">Installation guide</span><span lang="zh">安装指南</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+        <h3 lang="en">Choose where to run it</h3><h3 lang="zh">选择运行方式</h3>
+        <p lang="en">Run the desktop app on macOS or Windows, host the entire hub on an ARM64 Android phone, or deploy with Docker / standalone server binaries.</p>
+        <p lang="zh">可以在 macOS / Windows 上安装桌面伴侣、直接用 ARM64 安卓手机当中心，或使用 Docker 与独立服务端部署。</p>
+        <p lang="en">Need another device? Create a one-time link under Connected devices and scan the QR code or paste it on your trusted device.</p>
+        <p lang="zh">想在另一台设备上使用？在「已连接设备」生成一次性链接，用手机扫码或直接粘贴配对。</p>
+        <a lang="en" class="more" href="https://github.com/gyf2026/MemoBaton/blob/main/docs/GETTING_STARTED.md">Installation guide<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+        <a lang="zh" class="more" href="https://github.com/gyf2026/MemoBaton/blob/main/docs/GETTING_STARTED.zh-CN.md">安装与部署指南<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
       <div class="platforms">
         <details name="platform" open>
           <summary><span><span lang="en">Desktop app</span><span lang="zh">桌面伴侣</span> · macOS / Windows</span></summary>
-          <p lang="en">After the first public release, these commands download and run the installer from GitHub.</p>
-          <p lang="zh">首版公开发布后，以下命令会直接从 GitHub 下载并执行安装脚本。</p>
+          <p lang="en">One command installs or updates MemoBaton with the server, both web UIs, system tray, and optional local recording. Your data is preserved.</p>
+          <p lang="zh">一行命令即可安装或更新，内置服务端、双端网页、系统托盘与可选本机录音，自动保留已有数据。</p>
           <div class="installCommand">
             <strong>macOS · Terminal</strong>
             <button type="button" aria-live="polite"><span lang="en">Copy command</span><span lang="zh">复制命令</span></button>
@@ -137,52 +139,61 @@
             <pre><code>&amp; ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing -ErrorAction Stop https://github.com/gyf2026/MemoBaton/releases/latest/download/install-windows.ps1)))</code></pre>
           </div>
           <p lang="en">Open MemoBaton in Applications on Mac or use the desktop shortcut on Windows.</p>
-          <p lang="zh">安装后，从 Mac「应用程序」或 Windows 桌面快捷方式打开 MemoBaton。</p>
+          <p lang="zh">安装后，从 Mac「应用程序」或 Windows 桌面快捷方式启动 MemoBaton。</p>
+        </details>
+        <details name="platform">
+          <summary>Android (ARM64)</summary>
+          <p lang="en">Download the APK from GitHub Releases — run a standalone hub right on your phone (with LAN &amp; Tailscale) or pair it as a remote client and background recorder.</p>
+          <p lang="zh">前往 GitHub Releases 下载 APK：既能在手机上独立运行记忆中心（内置局域网与 Tailscale），也能配对为远程客户端和后台录音机。</p>
+          <a class="more" href="https://github.com/gyf2026/MemoBaton/releases/latest"><span lang="en">Download from Releases</span><span lang="zh">前往 Releases 下载</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+          <pre><code>bash android/scripts/build_android_apk.sh --flavor rustOnly --build-type debug</code></pre>
+          <a class="more" href="https://github.com/gyf2026/MemoBaton/blob/main/android/README.md"><span lang="en">Android guide</span><span lang="zh">Android 构建指南</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
         </details>
         <details name="platform">
           <summary>Docker</summary>
-          <p lang="en">Run Docker Compose from the source directory. On a new volume, initialize the owner before starting the service. Keep the credentials printed by the second command private.</p>
-          <p lang="zh">在源码根目录运行 Docker Compose。首次使用新数据卷时，先初始化主人身份，再启动服务。第二条命令会显示凭据，请妥善保存，勿分享终端记录。</p>
+          <p lang="en">Run Docker Compose from the repository root. On a fresh volume, initialize owner credentials first and store the printed <code>console_token</code> privately.</p>
+          <p lang="zh">在源码根目录运行 Docker Compose。首次使用新数据卷时，先初始化主人凭据并妥善保存输出的 <code>console_token</code>。</p>
           <pre><code>docker compose -f rust/docker-compose.yml build
 docker compose -f rust/docker-compose.yml run --rm memobaton-rust memobaton-server --data-dir /data pair-local --json
 docker compose -f rust/docker-compose.yml up -d --wait</code></pre>
-          <p lang="en">Open <code>http://127.0.0.1:8766/</code> on the host and sign in with your private <code>console_token</code>.</p>
-          <p lang="zh">在宿主机打开 <code>http://127.0.0.1:8766/</code>，使用上面的 <code>console_token</code> 登录。</p>
+          <p lang="en">Open <code>http://127.0.0.1:8766/</code> on the host and sign in with your <code>console_token</code>.</p>
+          <p lang="zh">在宿主机打开 <code>http://127.0.0.1:8766/</code>，使用 <code>console_token</code> 登录。</p>
         </details>
         <details name="platform">
           <summary>macOS / Linux</summary>
-          <p lang="en">Install the server and both web interfaces with Rust, Node.js and npm. Use the launcher path printed by the installer to start the hub.</p>
-          <p lang="zh">准备 Rust、Node.js 和 npm。安装服务端和双端网页后，按安装提示运行启动器。</p>
+          <p lang="en">Build the standalone server and both web UIs with Rust, Node.js, and npm, then run the printed launcher.</p>
+          <p lang="zh">准备 Rust、Node.js 与 npm，安装服务端和双端网页后运行生成的启动器。</p>
           <pre><code>./rust/scripts/install-rust.sh --build --prefix "$HOME/.local/share/memobaton-rust" --init
 "$HOME/.local/share/memobaton-rust/bin/memobaton-rust"</code></pre>
         </details>
         <details name="platform">
-          <summary>Windows</summary>
-          <p lang="en">With Rust, the C++ build tools, Node.js and npm ready, run the PowerShell installer. Start the generated launcher.</p>
-          <p lang="zh">准备 Rust、C++ 构建工具、Node.js 和 npm，在 PowerShell 中安装后运行生成的启动器。</p>
+          <summary>Windows (<span lang="en">Standalone Server</span><span lang="zh">独立服务端</span>)</summary>
+          <p lang="en">With Rust, MSVC build tools, Node.js, and npm installed, run the PowerShell installer and start the generated launcher.</p>
+          <p lang="zh">准备 Rust、MSVC 构建工具、Node.js 与 npm，在 PowerShell 安装后运行启动器。</p>
           <pre><code>.\rust\scripts\install-rust.ps1 -Build -Prefix "$env:LOCALAPPDATA\MemoBatonRust" -Init
 &amp; "$env:LOCALAPPDATA\MemoBatonRust\run-memobaton-rust.ps1"</code></pre>
         </details>
         <details name="platform">
-          <summary>Android</summary>
-          <p lang="en">Run the hub on an ARM64 Android phone or connect it to an existing hub. To build a debug APK, prepare the Android SDK, NDK, JDK, Rust and Node.js.</p>
-          <p lang="zh">ARM64 安卓手机既能运行记忆中心，也能连接已有中心。构建调试版 APK 需要 Android SDK、NDK、JDK、Rust 和 Node.js。</p>
-          <pre><code>bash android/scripts/build_android_apk.sh --flavor rustOnly --build-type debug</code></pre>
-          <a class="more" href="https://github.com/gyf2026/MemoBaton/blob/main/android/README.md"><span lang="en">Android build guide</span><span lang="zh">Android 构建指南</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+          <summary>ESP32 (<span lang="en">Experimental</span><span lang="zh">实验性硬件</span>)</summary>
+          <p lang="en">Reference firmware sources and the raw 16 kHz mono PCM16 voice-sample upload protocol for DIY ESP32-C3 and ESP32-S3 recorders. No prebuilt flashable images are distributed.</p>
+          <p lang="zh">提供 DIY ESP32-C3 与 ESP32-S3 录音设备的参考源码和 16 kHz 单声道 PCM16 声纹采集协议（暂不分发预编译刷写镜像）。</p>
+          <a lang="en" class="more" href="https://github.com/gyf2026/MemoBaton/blob/main/docs/RECORDING.md#esp32-hardware-experimental">Voice &amp; ESP32 guide<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+          <a lang="zh" class="more" href="https://github.com/gyf2026/MemoBaton/blob/main/docs/RECORDING.zh-CN.md#esp32-硬件固件实验性">语音与 ESP32 指南<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
         </details>
       </div>
     </div>
     <div class="step">
       <div>
-        <h3 lang="en">Try your first handoff</h3><h3 lang="zh">试着接续一次对话</h3>
-        <p lang="en">For cloud agents such as Muse and Dots, choose remote MCP and an HTTPS address the agent can reach. Local tools can also use the stdio bridge.</p>
-        <p lang="zh">接入 Muse、Dots 等云端 Agent 时，选择「非本地」及 MCP，使用对方可访问的 HTTPS 地址。本机工具也可以使用 stdio 桥接。</p>
-        <a class="more" href="https://github.com/gyf2026/MemoBaton/blob/main/docs/AGENTS_GUIDE.md"><span lang="en">Assistant setup guide</span><span lang="zh">助手接入指南</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+        <h3 lang="en">Try your first handoff</h3><h3 lang="zh">2 分钟体验跨 AI 接力</h3>
+        <p lang="en">Connect local clients like Claude Code, Codex, and Cursor via HTTP MCP or stdio, and cloud agents like Muse and Dots via remote HTTPS MCP + OAuth.</p>
+        <p lang="zh">Claude Code、Codex、Cursor 等本地工具支持 HTTP MCP 或 stdio；Muse、Dots 等云端助手支持远程 HTTPS MCP 与 OAuth 一键授权。</p>
+        <a lang="en" class="more" href="https://github.com/gyf2026/MemoBaton/blob/main/docs/AGENTS_GUIDE.md">Assistant setup guide<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+        <a lang="zh" class="more" href="https://github.com/gyf2026/MemoBaton/blob/main/docs/AGENTS_GUIDE.zh-CN.md">助手接入指南<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
       <ol>
-        <li><span lang="en">If your client supports OAuth dynamic registration, enter the HTTPS MCP URL and approve access in your browser. Otherwise use “Connect agent” to generate a configuration. Give the first assistant project write access and the second project read access.</span><span lang="zh">支持 OAuth 动态注册时，在客户端填入 HTTPS MCP 地址，在浏览器确认权限。其他客户端可用「接入 Agent」生成配置。给第一位助手项目写入权，给第二位助手项目读取权。</span></li>
-        <li><span lang="en">Ask the first assistant, “Save this decision in the Demo project. The demo moved to Thursday and still needs to work offline.” Check that it appears in your hub.</span><span lang="zh">告诉第一位助手：“请在演示项目里记下，演示提前到周四，仍要支持离线运行。”在中心确认记录已保存。</span></li>
-        <li><span lang="en">Ask the second, “Check the Demo project. When is the demo and what do I need to test?” Look for Thursday and an offline rehearsal.</span><span lang="zh">问第二位助手：“查一下演示项目，哪天演示？还要测什么？”看看它能否找出周四的日期和断网彩排的要求。</span></li>
+        <li><span lang="en">Use OAuth dynamic registration (or “Connect agent” in the console) to grant Assistant A project write access and Assistant B project read access.</span><span lang="zh">通过 OAuth 动态注册（或控制台「接入 Agent」）给助手 A 授予项目写入权，给助手 B 授予项目读取权。</span></li>
+        <li><span lang="en">Tell Assistant A: “Save this decision in the Demo project: the demo moved to Thursday and still needs to work offline.” Verify it appears in your hub.</span><span lang="zh">对助手 A 说：“在演示项目里记下：演示提前到周四，仍要支持离线运行。”在中心确认已保存。</span></li>
+        <li><span lang="en">Ask Assistant B: “Check the Demo project. When is the demo and what must I test?” It pulls Thursday and the offline requirement straight from your saved words.</span><span lang="zh">问助手 B：“查一下演示项目，哪天演示？要测什么？”它会直接找出周四与断网彩排的要求。</span></li>
       </ol>
     </div>
   </section>
@@ -194,10 +205,10 @@ docker compose -f rust/docker-compose.yml up -d --wait</code></pre>
         <p lang="en" class="tagline">Keep your memories. Take your context with you.</p>
       </div>
       <div>
-        <p lang="en">Your hub stores records on the device you choose. Grant access by category and source. Project read access includes all projects and conversations outside projects within those sources.</p>
-        <p lang="zh">记录保存在你选择的设备上。按类目和来源授权后，项目读取权限会覆盖允许来源中的全部项目及非项目助手对话。</p>
-        <p lang="en">Connected assistants can receive the records they read. If you configure a cloud service for transcription or organization, it receives the relevant audio or text. Review those settings before sharing sensitive material.</p>
-        <p lang="zh">接入的助手可以获得它读取的记录。若选择云端转写或整理，相关音频或文字会发送给所选服务。处理敏感内容前，请核对权限和服务配置。</p>
+        <p lang="en">MemoBaton runs on your hardware and stores only what authorized clients explicitly submit. Grant permissions across project, commitments, activity, transcript text, and profile — raw audio always stays owner-only.</p>
+        <p lang="zh">记录保存在你自己的设备上，只接收经你授权提交的内容。项目、待办、活动摘要、逐字转写与画像分别授权，原始录音永远仅限主人访问。</p>
+        <p lang="en">Project read access covers all projects and non-project turns within allowed sources; use separate hubs for strict isolation. External LLM or cloud speech providers receive data only when you enable them.</p>
+        <p lang="zh">项目读取权覆盖允许来源下的全部项目及非项目对话，需严格隔离请部署独立中心。外部大模型与云端语音仅在你主动开启时才会收到对应数据。</p>
         <a class="more" href="https://github.com/gyf2026/MemoBaton/blob/main/SECURITY.md"><span lang="en">Security policy</span><span lang="zh">安全说明</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
     </div>
@@ -206,36 +217,38 @@ docker compose -f rust/docker-compose.yml up -d --wait</code></pre>
     <h2 lang="en">Common<br>questions.</h2><h2 lang="zh">常见问题。</h2>
     <div>
       <details>
-        <summary><span lang="en">Do I need another AI subscription?</span><span lang="zh">还要订阅一个大模型吗？</span></summary>
-        <p lang="en">No. Your existing assistant can retrieve saved turns and tasks without a separate language model on the hub. Automatic summaries are optional.</p>
-        <p lang="zh">不用。现有助手可以直接读取获准的对话和待办，中心无需额外配置大模型。自动摘要可选。</p>
+        <summary><span lang="en">Do I need another AI subscription?</span><span lang="zh">需要额外订阅大模型吗？</span></summary>
+        <p lang="en">No. Storage, FTS5 search, project matching, tasks, and cross-AI handoffs work without any extra LLM API key. Smart summaries and local semantic search are optional.</p>
+        <p lang="zh">不需要。保存、FTS5 检索、项目匹配、待办追踪与跨 AI 接力都开箱即用。自动摘要和本地语义检索按需开启。</p>
       </details>
       <details>
-        <summary><span lang="en">Does MemoBaton record every chat?</span><span lang="zh">所有聊天都会被自动记录吗？</span></summary>
-        <p lang="en">The hub receives what a connected client submits. Check the client’s capabilities, permissions and sync settings. You can also ask an authorized assistant to save a specific decision.</p>
-        <p lang="zh">中心接收的是接入端提交的内容，范围取决于客户端能力、授权和同步设置。你也可以请已授权助手单独保存某条决定。</p>
+        <summary><span lang="en">Does MemoBaton scrape all my chats automatically?</span><span lang="zh">会自动抓取我所有平台的聊天记录吗？</span></summary>
+        <p lang="en">No. Only records explicitly submitted by connected, authorized clients reach your hub — keeping you in full control of what gets saved.</p>
+        <p lang="zh">不会。中心只接收已连接且经你授权的助手主动提交的记录，保存什么完全由你掌控。</p>
       </details>
       <details>
-        <summary><span lang="en">Can I switch between a phone and a laptop?</span><span lang="zh">手机和电脑能接着做同一件事吗？</span></summary>
-        <p lang="en">Yes. Connect both to the same reachable hub with a one-time pairing link for each device. Independent hubs do not sync automatically.</p>
-        <p lang="zh">可以。先让两台设备都能访问同一中心，再分别用一次性链接配对。不同中心之间暂不自动同步。</p>
+        <summary><span lang="en">Can I switch between a phone and a laptop?</span><span lang="zh">手机和电脑可以接着做同一件事吗？</span></summary>
+        <p lang="en">Yes. Pair both devices to the same reachable hub with one-time links. Independent hubs keep separate databases and do not auto-sync today.</p>
+        <p lang="zh">可以。用一次性链接将两台设备配对到同一个可达的中心即可。各自独立的中心暂不自动同步。</p>
       </details>
       <details>
-        <summary><span lang="en">Can I use the hub without a microphone?</span><span lang="zh">不开麦克风也可以用吗？</span></summary>
-        <p lang="en">Yes. Project history, task tracking and handoffs work with recording disabled.</p>
-        <p lang="zh">可以。关闭录音也能查看项目历史、追踪待办和交接工作。</p>
+        <summary><span lang="en">Can I use MemoBaton without a microphone?</span><span lang="zh">不开麦克风也能正常使用吗？</span></summary>
+        <p lang="en">Yes. Recording, transcription, and smart summaries are all optional plugins.</p>
+        <p lang="zh">可以。录音、转写和智能摘要都是可选组件，不影响核心记忆接力。</p>
       </details>
       <details>
         <summary><span lang="en">Where do I start as a contributor?</span><span lang="zh">想参与开发，从哪里开始？</span></summary>
-        <p lang="en">Read the <a href="https://github.com/gyf2026/MemoBaton/blob/main/docs/DEVELOPMENT.md">development guide</a> for the architecture and plugin model. For changes and tests, see <a href="https://github.com/gyf2026/MemoBaton/blob/main/CONTRIBUTING.md">contributing</a>.</p>
-        <p lang="zh">先看<a href="https://github.com/gyf2026/MemoBaton/blob/main/docs/DEVELOPMENT.md">开发指南</a>了解架构和插件机制。改动和测试要求见<a href="https://github.com/gyf2026/MemoBaton/blob/main/CONTRIBUTING.md">贡献指南</a>。</p>
+        <p lang="en">Read the <a href="https://github.com/gyf2026/MemoBaton/blob/main/docs/DEVELOPMENT.md">development guide</a> for the architecture and plugin model. For tests and PRs, see <a href="https://github.com/gyf2026/MemoBaton/blob/main/CONTRIBUTING.md">contributing</a>.</p>
+        <p lang="zh">先看<a href="https://github.com/gyf2026/MemoBaton/blob/main/docs/DEVELOPMENT.zh-CN.md">开发指南</a>了解架构与插件机制，测试与 PR 规范见<a href="https://github.com/gyf2026/MemoBaton/blob/main/CONTRIBUTING.md">贡献指南</a>。</p>
       </details>
     </div>
   </section>
 </main>
 <footer class="wrap">
   <a class="brand" href="#top"><img src="../docs/assets/memobaton-icon.png" alt="" width="32" height="32">MemoBaton</a>
-  <a href="https://github.com/gyf2026/MemoBaton/blob/main/docs/README.md"><span lang="en">Documentation</span><span lang="zh">文档中心</span></a>
+  <a lang="en" href="https://github.com/gyf2026/MemoBaton/blob/main/docs/README.md">Documentation</a>
+  <a lang="zh" href="https://github.com/gyf2026/MemoBaton/blob/main/docs/README.zh-CN.md">文档中心</a>
+  <a href="https://github.com/gyf2026/MemoBaton/releases/latest"><span lang="en">Releases</span><span lang="zh">版本下载</span></a>
   <a href="https://github.com/gyf2026/MemoBaton/blob/main/LICENSE">Apache 2.0</a>
   <a href="https://github.com/gyf2026/MemoBaton">GitHub</a>
 </footer>

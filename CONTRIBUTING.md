@@ -2,7 +2,7 @@
 
 Contributions in English and Chinese are welcome. See the [development guide](docs/DEVELOPMENT.md) for architecture and setup. Use the [security reporting process](SECURITY.md) for sensitive issues.
 
-欢迎中英文贡献。请先阅读[开发指南](docs/DEVELOPMENT.md)，用虚构数据在独立实例复现问题。安全问题请遵循[私密报告流程](SECURITY.md)。
+欢迎中英文贡献。请先阅读[开发指南](docs/DEVELOPMENT.zh-CN.md)，用虚构数据在独立实例复现问题。安全问题请遵循[私密报告流程](SECURITY.md)。
 
 ## Repository Layout
 

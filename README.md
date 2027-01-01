@@ -4,60 +4,73 @@
 
 <p align="center">
   <a href="README.zh-CN.md">简体中文</a> ·
-  <a href="#quick-start">Quick start</a> ·
-  <a href="docs/AGENTS_GUIDE.md">Connect an assistant</a> ·
-  <a href="docs/README.md">Documentation</a> ·
-  <a href="website/README.md">Local site preview</a> ·
+  <a href="#quick-start">Quick Start</a> ·
+  <a href="docs/AGENTS_GUIDE.md">Connect AI</a> ·
+  <a href="docs/RECORDING.md">Voice &amp; Hardware</a> ·
+  <a href="docs/README.md">Docs</a> ·
+  <a href="https://github.com/gyf2026/MemoBaton/releases/latest">Releases</a> ·
   <a href="LICENSE">Apache 2.0</a>
 </p>
 
-# Your choice of AI. Your memory.
+# Pass the baton across every AI — without starting over.
 
-**MemoBaton — A simple, self-hosted memory and context hub that puts you in control.**
+**MemoBaton is a self-hosted memory and context hub for your AI assistants and real-world voice.** Keep decisions, corrections, tasks, and meeting context on hardware you own. Switch apps, devices, or models while staying on the same page.
 
-Switching AI assistants often means explaining the same thing twice.
+**Android · macOS · Windows · Docker · Linux · ESP32**
 
-On your phone, tell one assistant, “The demo moved to Thursday. There’s no Wi-Fi at the venue, so we need a dry run.” Ask it to save that in MemoBaton. Back at your desk, ask another authorized assistant, “What’s left to do before Thursday?” It can look up your original message and remind you to test offline.
+```mermaid
+flowchart LR
+  subgraph AI["AI Assistants (Opt-in)"]
+    A1["Claude · Codex · Cursor"]
+    A2["Windsurf · Kiro · OpenClaw"]
+    A3["Muse · Dots (Remote MCP / OAuth)"]
+  end
 
-You can also search conversations, review meeting decisions and check off tasks yourself. Basic handoffs need no extra model or microphone.
+  subgraph Voice["Real-World Voice (Optional)"]
+    V1["Android · macOS · Windows"]
+    V2["ESP32 Firmware (Experimental)"]
+  end
 
-**Android · Windows · macOS · Docker · Linux**
+  subgraph Hub["Your MemoBaton Hub (Rust + SQLite)"]
+    H["One lightweight binary\nPhone · Desktop · Server · Docker"]
+  end
 
-- **Choose where your records live.** Run the hub on Android, Windows, macOS or Linux, or deploy with Docker. Connect your other devices to the same hub.
-- **Bring spoken decisions into context.** Record a meeting on your phone and send it to your remote hub for transcription and summarization. Once configured, you can let an agent use the summary. Verbatim transcripts need separate permission.
-- **Decide what each assistant can do.** For example, let Muse add tasks and Dots read them. If you want Dots to plan around your writing schedule, grant access to the relevant profile sources too.
+  subgraph UI["Your Interfaces"]
+    U["Desktop Console & Mobile Web"]
+  end
 
-[Connect and authorize each assistant separately](docs/AGENTS_GUIDE.md#grant-access). Only records submitted by connected clients reach the hub. It does not automatically import your entire chat history.
+  AI <-->|"Scoped MCP / OAuth / Skill"| Hub
+  Voice -->|"Offline queue & audio"| Hub
+  Hub <-->|"One-time QR pairing"| UI
+```
 
-## See a handoff
+## See a handoff in 30 seconds
 
-Imagine you’re adding an export button to a travel journal called **Field Notes**. You originally asked for PDF. Then you changed your mind.
+Imagine building **Field Notes**, a travel journal app. You started with Claude asking for PDF export, then changed your mind:
 
-> Use Markdown instead of PDF. Keep all photos on this device.
+> “Use Markdown instead of PDF. Keep all photos on this device.”
 
-1. **Claude records the correction.** You authorize it to save your request and its public reply under Field Notes.
-2. **Codex picks it up.** It retrieves the project history, keeps the local-photo requirement and tests Markdown export. It reports the result.
-3. **Claude checks the outcome.** It can read the test result alongside your original words. You decide whether to accept the change.
+1. **Claude saves your correction.** You authorize it to record your turn and public reply under **Field Notes**.
+2. **Codex picks up the baton.** In a fresh session, Codex retrieves the project history, sees that Markdown replaced PDF while keeping the local-photo rule, runs the tests, and reports the result back.
+3. **Claude checks the outcome.** Next time you ask, it reads Codex’s test results right alongside your original words — and you can open the hub anytime to verify everything yourself.
 
 ![Field Notes demo showing the request, correction and reported outcome in MemoBaton](docs/assets/demo/handoff.gif)
 
-The demo runs in the English desktop console. Conversations and test counts are fictional. Each assistant needs a connection and must actually use the tools. MemoBaton cannot see a conversation that a client has never shared.
+## Why MemoBaton?
+
+- **Cross-AI handoffs, grounded in original words.** MemoBaton stores what you actually said and tracks corrections over time, rather than relying on lossy black-box summaries. Newer explicit corrections replace only the conflicting condition.
+- **Zero extra LLM API keys required.** Basic storage, FTS5 search, Git/workspace project matching, task tracking, and handoffs work out of the box with no separate model subscription. Enable local hybrid vector search or smart summaries only when you want them.
+- **Single Rust binary + SQLite — even on an Android phone.** No heavy Postgres or vector database stack. Run MemoBaton natively on an ARM64 Android phone (with built-in LAN and Tailscale access), macOS, Windows, Linux, or Docker.
+- **Bring real-world voice & hardware into context.** Record on Android, macOS, Windows, or experimental [ESP32 hardware](docs/RECORDING.md#esp32-hardware-experimental) with offline queues. Transcribe locally with Sherpa ONNX, distinguish speakers with voiceprints, click any line to replay the original audio, and share only meeting summaries with AI unless you explicitly grant transcript access.
+- **Fine-grained 4-category permissions.** Control access independently across `project`, `commitments`, `activity` (plus separate `transcript:read`), and `profile`, combined with source filters. Raw audio stays strictly yours.
 
 ## Quick start
 
-**You can self-host MemoBaton today.** Start with [Docker Compose](#docker-compose), [build from source](docs/GETTING_STARTED.md#standalone-server) or run the hub on an [ARM64 Android phone](android/README.md). Desktop installers haven’t been published on GitHub yet.
+Pick **one** device to host your hub. You can pair your phone, laptop, and AI assistants to it anytime.
 
-Open the console to browse your records and manage tasks.
+### Desktop App (macOS & Windows)
 
-- **Want to connect an assistant?** If it supports OAuth dynamic registration, enter the hub’s HTTPS MCP URL and approve access in your browser. Otherwise use **Connect agent** to generate a configuration. [Connect an assistant](docs/AGENTS_GUIDE.md#grant-access)
-- **Using another device?** Make sure it can reach the hub. Under **Connected devices**, create a one-time link. Scan the QR code on Android or paste the link on your other device to [pair it](docs/GETTING_STARTED.md#devices).
-
-Switch between **简体中文** and **English** on the sign-in page or in the desktop sidebar. Your browser remembers the choice.
-
-<details>
-<summary>One-command installation for Mac and Windows (available after the first release)</summary>
-
-Once the first public desktop release is available, run the command for your platform from any directory. It downloads and runs the installer from GitHub. Open MemoBaton in Applications on macOS or use the desktop shortcut on Windows.
+Includes the server, both web consoles, system tray residency, and optional local recording. Run one command from any terminal to install or update (your hub data is preserved):
 
 **macOS Terminal**
 
@@ -71,13 +84,15 @@ Once the first public desktop release is available, run the command for your pla
 & ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing -ErrorAction Stop https://github.com/gyf2026/MemoBaton/releases/latest/download/install-windows.ps1)))
 ```
 
-[Review the installers, install offline or update](docs/GETTING_STARTED.md#desktop-app)
+Open **MemoBaton** from Applications on macOS or the desktop shortcut on Windows. [Offline installation, checksums & updates](docs/GETTING_STARTED.md#desktop-app)
 
-</details>
+### Android (ARM64)
+
+Download the APK from [GitHub Releases](https://github.com/gyf2026/MemoBaton/releases/latest) — or [build from source](android/README.md). One app works both as a **standalone on-device hub** (with optional LAN or Tailscale sharing) and as a **remote client + background recorder** paired to another hub.
 
 ### Docker Compose
 
-If you need the source, [download the ZIP](https://github.com/gyf2026/MemoBaton/archive/refs/heads/main.zip) and extract it. With Docker Compose and Linux containers, run these commands from the repository root on a **fresh installation**. The first build downloads dependencies. The second command prints private credentials. Use a private terminal, save the credentials securely and never paste them into a chat or issue.
+From the repository root (Linux containers, fresh installation):
 
 ```sh
 docker compose -f rust/docker-compose.yml build
@@ -85,41 +100,66 @@ docker compose -f rust/docker-compose.yml run --rm memobaton-rust memobaton-serv
 docker compose -f rust/docker-compose.yml up -d --wait
 ```
 
-Open [the console](http://127.0.0.1:8766/) on the Docker host. Sign in with the `console_token` value. The [mobile interface](http://127.0.0.1:8766/mobile/) uses the same hub. For later starts, run only the last command.
+Save the private `console_token` printed by step 2, then open [the desktop console](http://127.0.0.1:8766/) or [mobile web](http://127.0.0.1:8766/mobile/). Later restarts only need the last command.
 
-[Try a first handoff](docs/AGENTS_GUIDE.md#try-a-real-handoff) when you’re ready to use a second assistant.
+### Linux / Standalone Server
 
-> **Before granting access** · Project read access covers all projects and non-project assistant conversations within the allowed sources. A project ID selects context. Use a separate hub when you need separate data boundaries. Keep owner credentials out of assistant configurations.
+Grab a prebuilt server archive from [Releases](https://github.com/gyf2026/MemoBaton/releases/latest) or build from source using [install-rust.sh](rust/scripts/install-rust.sh) / [install-rust.ps1](rust/scripts/install-rust.ps1). See [Getting Started](docs/GETTING_STARTED.md) for the full comparison table and backup steps.
 
-### Choose your setup
+### Your first 3 steps
 
-| I want to… | Start here |
-|---|---|
-| Host a hub on a computer or server | [Docker and standalone installation](docs/GETTING_STARTED.md) · [macOS/Linux installer](rust/scripts/install-rust.sh) · [Windows installer](rust/scripts/install-rust.ps1) |
-| Use a tray app with optional recording | [macOS and Windows desktop companion](rust/desktop/README.md) |
-| Use a phone as the hub or connect it to another device | [Android ARM64 host](android/README.md) · [Mobile Web and pairing](docs/GETTING_STARTED.md#devices) |
-| Connect Codex, Claude, Cursor or another client | [MCP, stdio, OAuth and HTTP templates](docs/AGENTS_GUIDE.md) |
+1. **Open the console** and switch freely between **English** and **简体中文** on the sign-in screen or sidebar.
+2. **Pair another device** under **Connected devices → Add device** with a one-time link or QR code.
+3. **Connect an AI assistant** via OAuth or **Connect agent**, then run your [first 2-minute handoff](docs/AGENTS_GUIDE.md#try-a-real-handoff).
+
+## Supported AI clients
+
+Every assistant gets its own identity, credentials, and scoped permissions.
+
+| Client | Recommended transport | Guide |
+|---|---|---|
+| **Claude Code, Codex, Cursor, Kiro, Windsurf, OpenClaw** | Streamable HTTP MCP (`/mcp`) | [Connect an assistant](docs/AGENTS_GUIDE.md#client-templates) |
+| **Claude Desktop** | Local `stdio` bridge (`memobaton-server stdio`) | [Connect an assistant](docs/AGENTS_GUIDE.md#client-templates) |
+| **Cloud assistants (e.g., Muse, Dots)** | Remote HTTPS MCP + OAuth dynamic registration | [OAuth setup](docs/AGENTS_GUIDE.md#grant-access) |
+| **HTTP-capable agents & scripts** | Authenticated HTTP Skill (`/api/skill/`) | [HTTP Skill](skills/memobaton-http/SKILL.md) |
 
 ## One hub across devices
 
 <table>
 <tr>
-<td width="73%" valign="top"><img src="docs/assets/demo/desktop.png" alt="Desktop console in English"></td>
-<td width="27%" valign="top"><img src="docs/assets/demo/mobile.png" alt="MemoBaton mobile interface with sample data"><br><sub>Mobile · English</sub></td>
+<td width="73%" valign="top"><img src="docs/assets/demo/desktop.png" alt="MemoBaton desktop console in English"></td>
+<td width="27%" valign="top"><img src="docs/assets/demo/mobile.png" alt="MemoBaton mobile interface in English"><br><sub>Mobile Web &amp; Android</sub></td>
 </tr>
 </table>
 
-- **Trace a decision.** Search earlier turns, inspect the evidence behind a task and see which assistant reported a result. A task retains its status until explicitly updated.
-- **Bring in real-world context.** Optional desktop and Android recording can queue clips offline. With the relevant components configured, you can transcribe audio, label speakers and review a timeline.
-- **Control what leaves your device.** Choose permissions for projects, commitments, activity and profiles. Connected assistants and external model providers can receive data you share with them. [Review privacy and pairing](docs/README.md#privacy).
-- **Keep a recoverable copy.** Back up SQLite and plan separately for credentials and original audio. [Backup and restore](docs/GETTING_STARTED.md#backup).
+- **Trace any decision.** Search original turns, verify task evidence, and see which assistant reported each update.
+- **Replay meeting moments.** Jump from a transcribed line straight back to the original audio clip (owner & personal management devices only).
+- **One-time QR pairing.** Add a phone, tablet, or second computer cleanly without exposing your owner token to assistants.
+- **Simple, portable backups.** Back up SQLite (and optionally audio) with one command; credentials stay safely separate. [Backup & restore](docs/GETTING_STARTED.md#backup-and-restore)
 
-Connect your phone and computer to the same hub to see the same records. If each device runs its own hub, the two collections stay separate. Independent hubs don’t sync automatically.
+## Privacy & boundaries
 
-## Build and contribute
+MemoBaton is built to be transparent about what moves where:
 
-[Architecture and plugins](docs/DEVELOPMENT.md) · [API contract](docs/RUST_API_CONTRACT.md) · [Tests](.github/workflows/test.yml) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+- **Opt-in submission.** Only records explicitly submitted by connected clients reach your hub; MemoBaton does not automatically scrape chat histories across platforms.
+- **Four-category scoping.** `project` read access covers all projects and non-project turns within your allowed sources — project IDs filter context rather than creating hard security walls. Use separate hubs for strict isolation.
+- **Three-tier voice privacy.** Activity summaries, verbatim transcripts (`transcript:read`), and raw audio (owner-only) are granted separately.
+- **Your choice of external services.** External LLM providers and cloud speech services receive data only if you explicitly configure and authorize them.
+- **Independent hubs today.** Connect devices to the same hub to share records; separate hubs stay independent and do not auto-sync.
 
-[Open an issue](https://github.com/gyf2026/MemoBaton/issues/new/choose) with your device, version, what you tried and what happened. Remove private conversations, tokens and pairing links first. [Report security issues privately](SECURITY.md).
+Read the full [Security Policy](SECURITY.md) and [Privacy Guide](docs/README.md#privacy).
 
-MemoBaton grew out of Locket and was previously called Memophin. [Apache License 2.0](LICENSE) · [Attribution](NOTICE) · [Third-party notices](THIRD_PARTY.txt)
+## Documentation & community
+
+| Topic | Link |
+|---|---|
+| Full documentation map & FAQ | [docs/README.md](docs/README.md) · [中文文档](docs/README.zh-CN.md) |
+| Installation, pairing & backups | [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) |
+| Connecting AI assistants & OAuth | [docs/AGENTS_GUIDE.md](docs/AGENTS_GUIDE.md) |
+| Voice recording, voiceprints & ESP32 | [docs/RECORDING.md](docs/RECORDING.md) |
+| Architecture, plugins & testing | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) · [API Contract](docs/RUST_API_CONTRACT.md) |
+| Contributing & changes | [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) |
+
+Found a bug or have an idea? [Open an issue](https://github.com/gyf2026/MemoBaton/issues/new/choose) (strip private conversations, tokens, and pairing links first). For security concerns, use [private vulnerability reporting](SECURITY.md).
+
+<sub>MemoBaton grew out of Locket and was previously named Memophin. Licensed under [Apache-2.0](LICENSE) · [NOTICE](NOTICE) · [THIRD_PARTY.txt](THIRD_PARTY.txt)</sub>

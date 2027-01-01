@@ -4,7 +4,7 @@ const pageTitle = document.title
 
 function setLanguage(language) {
   root.lang = language
-  document.title = language === 'zh' ? 'MemoBaton — 由你掌控，简单易用的个人记忆与上下文中心' : pageTitle
+  document.title = language === 'zh' ? 'MemoBaton — 换哪个 AI，都不用从头讲一遍' : pageTitle
 }
 
 setLanguage(root.lang)

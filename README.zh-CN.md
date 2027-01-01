@@ -5,59 +5,72 @@
 <p align="center">
   <a href="README.md">English</a> ·
   <a href="#快速开始">快速开始</a> ·
-  <a href="docs/AGENTS_GUIDE.md#接入助手">接入助手</a> ·
-  <a href="docs/README.md#中文文档">使用文档</a> ·
-  <a href="website/README.md">官网本地预览</a> ·
+  <a href="docs/AGENTS_GUIDE.zh-CN.md">接入助手</a> ·
+  <a href="docs/RECORDING.zh-CN.md">语音与硬件</a> ·
+  <a href="docs/README.zh-CN.md">文档中心</a> ·
+  <a href="https://github.com/gyf2026/MemoBaton/releases/latest">版本下载</a> ·
   <a href="LICENSE">Apache 2.0</a>
 </p>
 
-# 用哪个 AI，记忆都归你。
+# 换哪个 AI，都不用从头讲一遍。
 
-**MemoBaton（续记）｜由你掌控，简单易用的个人记忆与上下文中心。**
+**MemoBaton（续记）是一个由你掌控、开源自托管的跨 AI 记忆与现实上下文中心。** 把你和不同助手的对话、需求改动、待办事项，以及线下会议的语音决定，统一存到你自己的设备上。换软件、换设备、换模型，上下文像接力棒一样无缝延续。
 
-换个 AI 继续做同一件事，最麻烦的往往是把前面聊过的事再讲一遍。
+**Android · macOS · Windows · Docker · Linux · ESP32**
 
-比如，你在手机上让一个助手记住：“演示改到周四，现场没网。”回到电脑前，你问另一个助手：“周四演示前要准备什么？”只要你允许它读这条记录，它就能查到你当时的原话，提醒你提前断网试一遍。
+```mermaid
+flowchart LR
+  subgraph AI["AI 助手（按需授权接入）"]
+    A1["Claude · Codex · Cursor"]
+    A2["Windsurf · Kiro · OpenClaw"]
+    A3["Muse · Dots（远程 MCP / OAuth）"]
+  end
 
-你也可以自己翻看对话、查会议决定、勾掉做完的事。只想用这些功能，无需另外配置大模型或开启录音。
+  subgraph Voice["现实语音（可选）"]
+    V1["Android · macOS · Windows"]
+    V2["ESP32 硬件固件（实验性）"]
+  end
 
-**Android · Windows · macOS · Docker · Linux**
+  subgraph Hub["你的 MemoBaton 中心（Rust + SQLite）"]
+    H["单个轻量程序\n手机 · 电脑 · 服务器 · Docker"]
+  end
 
-- **数据放哪儿，你来选。** 一部安卓手机就能运行续记。也可以把它装在电脑或服务器上，让其他设备连过来。
-- **开会时可以用手机录音。** 即使当时没网，恢复连接后也能补传。开启转写和整理后，可以按说话人回看原话，也可以只把会议摘要分享给助手。
-- **每个助手能看什么、做什么，由你决定。** 比如，让 Muse 添加待办，让 Dots 只读待办。即使能读会议摘要，助手也要得到你的单独授权才能看逐字转写。
+  subgraph UI["多端界面"]
+    U["桌面控制台与移动网页"]
+  end
 
-对于 AI 对话，续记只保存助手经你授权发来的内容，不会自动导入各个平台的全部聊天记录。
+  AI <-->|"细粒度 MCP / OAuth / Skill"| Hub
+  Voice -->|"离线队列与音频"| Hub
+  Hub <-->|"一次性二维码配对"| UI
+```
 
-## 从 Claude 换到 Codex，怎么接着做？
+## 30 秒看懂一次接力
 
-假设你正在开发一款名为 **Field Notes** 的旅行日记应用。你已经把 Claude 和 Codex 都连到了续记。最初，你想把日记导出成 PDF，后来又改了主意。
+假设你正在开发旅行日记应用 **Field Notes**。最初你在 Claude 里说要导出 PDF，后来改了主意：
 
-> 改成导出 Markdown。所有照片都留在这台设备上。
+> “改成导出 Markdown，所有照片都留在这台设备上。”
 
-1. **让 Claude 记下你的新要求。** 它把这段对话保存到 Field Notes 项目。
-2. **Codex 接手开发。** 它读到格式变了，也看到照片仍须保留在本机。完成 Markdown 导出测试后，它把结果写回项目。
-3. **再问 Claude：“导出功能做好了吗？”** 它可以查到 Codex 做了哪些改动、跑了哪些测试。你也能打开项目，自己核对当初的要求和结果。
+1. **Claude 记下这次纠正。** 你授权它把你的原话和公开回复保存到 **Field Notes** 项目。
+2. **Codex 无缝接手。** 新开一个会话，Codex 自动读取项目历史，看到导出格式已改为 Markdown、同时照片留在本机的要求依然有效，完成开发与测试后把结果写回中心。
+3. **Claude 回头核对。** 下次再问 Claude，它能对照你当初的要求和 Codex 的测试结果直接回答；你也可以随时打开控制台亲自查看。
 
 ![Field Notes 示例，查看需求纠正与另一位助手上报的结果](docs/assets/demo/handoff.zh-CN.gif)
 
-以上是续记的实际界面。示例对话和测试数据是虚构的。
+## 为什么选择 MemoBaton？
+
+- **以原话为依据的跨 AI 接力。** 保存你真实说过的话和每一次需求纠正，而不是靠黑盒摘要赌运气。新的明确要求只替换冲突条件，其余约束完整保留。
+- **零额外大模型也能用。** 不需要先掏钱买模型 API Key。基础存取、FTS5 搜索、Git/工作区自动匹配项目、待办追踪和交接开箱即用；需要时再按需开启本地混合向量检索或自动摘要。
+- **纯 Rust 单程序 + SQLite，一部旧安卓手机就能当中心。** 无需部署 Postgres 和向量数据库全家桶。ARM64 安卓手机（内置局域网与 Tailscale 访问）、macOS、Windows、Linux 或 Docker 都能直接跑。
+- **把现实世界说出来的决定，也接进 AI 上下文。** 支持 Android、macOS、Windows 及实验性 [ESP32 硬件固件](docs/RECORDING.zh-CN.md#esp32-硬件固件实验性)离线录音与补传；本地 Sherpa ONNX 转写、说话人区分与声纹登记，点击转写就能回听原音，摘要 / 逐字转写 / 原音三级隔离。
+- **4 大类目细粒度权限 + 主流生态开箱接入。** 按「项目 / 待办 / 现实活动（含独立转写开关）/ 个人画像」×「来源」分别授权，原始录音永远只归你自己。
 
 ## 快速开始
 
-**续记已经开源，可以自己部署。** 你可以用 [Docker Compose](#docker-compose) 启动，或[从源码安装](docs/GETTING_STARTED.md#其他部署方式)。也可以在 [ARM64 安卓手机](android/README.md)上运行。我们还没有在 GitHub 上发布桌面安装包。
+只需要在**一台**设备上运行中心，之后随时把手机、电脑和 AI 助手连过来。
 
-装好后，打开控制台就能查看记录和管理待办。
+### 桌面伴侣（macOS & Windows）
 
-- **想让助手帮你记？** 支持 OAuth 动态注册的客户端，填入续记的 HTTPS MCP 地址，在浏览器确认权限即可。其他客户端可以在「接入 Agent」里生成配置。[查看接入步骤](docs/AGENTS_GUIDE.md#接入助手)
-- **想在另一台设备上用？** 确认它能访问你的中心，在「已连接设备」生成一次性链接，用安卓手机扫码，或在新设备上粘贴链接[完成配对](docs/GETTING_STARTED.md#手机和其他设备)。
-
-登录页或桌面侧栏可切换 **English** 和 **简体中文**，浏览器会记住你的选择。
-
-<details>
-<summary>Mac 和 Windows 一键安装命令（首版发布后可用）</summary>
-
-发布后，可在任意目录执行对应命令，从 GitHub 下载并运行安装脚本。Mac 安装后从「应用程序」打开 MemoBaton，Windows 使用桌面快捷方式。
+内置服务端、双端网页、系统托盘常驻与可选本机录音。任意终端执行一行命令即可安装或更新（保留已有数据）：
 
 **macOS 终端**
 
@@ -71,13 +84,15 @@
 & ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing -ErrorAction Stop https://github.com/gyf2026/MemoBaton/releases/latest/download/install-windows.ps1)))
 ```
 
-[检查安装脚本、离线安装与更新](docs/GETTING_STARTED.md#桌面版安装)
+Mac 安装后在「应用程序」打开 MemoBaton，Windows 双击桌面快捷方式启动。[离线安装、校验和与更新说明](docs/GETTING_STARTED.zh-CN.md#桌面版安装)
 
-</details>
+### Android（ARM64）
+
+前往 [GitHub Releases](https://github.com/gyf2026/MemoBaton/releases/latest) 下载 APK，或[从源码构建](android/README.md)。同一个 App 既能**在手机上独立运行记忆中心**（可选局域网或 Tailscale 共享），也能作为**远程客户端与后台录音机**连向已有中心。
 
 ### Docker Compose
 
-没有源码时，可[下载 ZIP](https://github.com/gyf2026/MemoBaton/archive/refs/heads/main.zip) 并解压。**全新安装**时，在源码根目录运行以下命令，需要 Docker Compose 和 Linux 容器。首次构建会下载依赖。第二条命令会显示私密凭据，请在私人终端中执行，妥善保存，避免粘贴到对话或公开问题中。
+在仓库根目录执行（Linux 容器模式，全新安装）：
 
 ```sh
 docker compose -f rust/docker-compose.yml build
@@ -85,39 +100,66 @@ docker compose -f rust/docker-compose.yml run --rm memobaton-rust memobaton-serv
 docker compose -f rust/docker-compose.yml up -d --wait
 ```
 
-在运行 Docker 的设备上打开[桌面控制台](http://127.0.0.1:8766/)，用 `console_token` 的值登录。[移动网页](http://127.0.0.1:8766/mobile/)连接同一中心。后续启动只需最后一条命令。
+妥善保存第二步输出的 `console_token`，随后打开[桌面控制台](http://127.0.0.1:8766/)或[移动网页](http://127.0.0.1:8766/mobile/)。后续启动只需执行最后一条命令。
 
-> **授权前请留意**　助手有项目读取权限后，能看到获准来源下的所有项目和未归入项目的对话。给项目起不同的名字不能隔离数据。需要完全分开时，请使用不同的中心。不要把自己的管理令牌交给助手。
+### Linux / 独立服务端
 
-### 选一种适合你的部署方式
+可从 [Releases](https://github.com/gyf2026/MemoBaton/releases/latest) 下载预编译服务端包，或用 [install-rust.sh](rust/scripts/install-rust.sh) / [install-rust.ps1](rust/scripts/install-rust.ps1) 从源码安装。完整方案对比与备份方法见[安装与部署指南](docs/GETTING_STARTED.zh-CN.md)。
 
-| 我想做什么 | 从这里开始 |
-|---|---|
-| 在电脑或服务器上运行中心 | [Docker 和独立服务安装](docs/GETTING_STARTED.md#安装与部署) · [macOS / Linux 脚本](rust/scripts/install-rust.sh) · [Windows 脚本](rust/scripts/install-rust.ps1) |
-| 用托盘应用管理中心，按需录音 | [macOS 和 Windows 桌面伴侣](rust/desktop/README.md) · [打包步骤](docs/BUILD.zh-CN.md) |
-| 用手机运行中心，或让手机连接已有中心 | [安卓版](android/README.md) · [移动网页与配对](docs/GETTING_STARTED.md#手机和其他设备) |
-| 接入 Codex、Claude、Cursor 等助手 | [MCP、stdio、OAuth 和 HTTP 接入指南](docs/AGENTS_GUIDE.md#接入助手) |
+### 上手三步
 
-## 在不同设备上使用同一个中心
+1. **打开控制台**，登录页或侧栏可随时切换 **简体中文 / English**。
+2. **配对其他设备**：进入「已连接设备 → 接入新设备」，用一次性链接或二维码连接手机或另一台电脑。
+3. **接入 AI 助手**：通过 OAuth 一键授权或「接入 Agent」生成配置，然后完成你的[第一次 2 分钟接力](docs/AGENTS_GUIDE.zh-CN.md#第一次接力)。
+
+## 支持的 AI 客户端
+
+每位助手使用独立的身份、凭据和权限范围。
+
+| 客户端 | 推荐接入方式 | 指南 |
+|---|---|---|
+| **Claude Code、Codex、Cursor、Kiro、Windsurf、OpenClaw** | Streamable HTTP MCP（`/mcp`） | [接入助手](docs/AGENTS_GUIDE.zh-CN.md#客户端模板) |
+| **Claude Desktop** | 本机 `stdio` 桥接（`memobaton-server stdio`） | [接入助手](docs/AGENTS_GUIDE.zh-CN.md#客户端模板) |
+| **云端助手（如 Muse、Dots）** | 远程 HTTPS MCP + OAuth 动态注册 | [OAuth 授权](docs/AGENTS_GUIDE.zh-CN.md#授权接入) |
+| **支持 HTTP 调用的 Agent 与脚本** | HTTP Skill（`/api/skill/`） | [HTTP Skill](skills/memobaton-http/SKILL.md) |
+
+## 多设备共用同一个中心
 
 <table>
 <tr>
-<td width="73%" valign="top"><img src="docs/assets/demo/desktop.zh-CN.png" alt="桌面控制台示例"></td>
-<td width="27%" valign="top"><img src="docs/assets/demo/mobile.zh-CN.png" alt="移动界面示例"></td>
+<td width="73%" valign="top"><img src="docs/assets/demo/desktop.zh-CN.png" alt="MemoBaton 桌面控制台示例"></td>
+<td width="27%" valign="top"><img src="docs/assets/demo/mobile.zh-CN.png" alt="MemoBaton 移动界面示例"><br><sub>移动网页 &amp; Android</sub></td>
 </tr>
 </table>
 
-- **找回当时的决定。** 搜索对话原文，看看一件事是谁提的、后来怎么改的、最后做到了哪一步。
-- **回听会议。** Windows、Mac 和安卓手机都能录音。找到一段转写，点「回听本段」就能听到当时的原话。[录音指南](docs/RECORDING.zh-CN.md)
-- **控制数据去向。** 分别授权项目、待办、活动和个人画像。接入的助手及外部模型服务可能收到你交给它们的内容。[隐私与配对](docs/README.md#隐私与授权)
-- **备份数据。** 备份数据库时，记得另外保存登录凭据和录音原件。[备份与恢复](docs/GETTING_STARTED.md#备份与恢复)
+- **随时回溯决策。** 搜索历史原话、核对任务依据，一眼看清哪位助手汇报了什么结果。
+- **点转写听原音。** 看到关键会议记录，点一下就能回听当时的原始录音（仅限主人与本人管理设备）。
+- **一次性二维码配对。** 轻松接入手机、平板或第二台电脑，无需把管理令牌交给助手。
+- **轻量可恢复备份。** 一条命令备份 SQLite（可选包含录音原件），凭据目录独立保管。[备份与恢复](docs/GETTING_STARTED.zh-CN.md#备份与恢复)
 
-手机和电脑连到同一个中心，就能看到同一份记录。如果两台设备各自运行了一个中心，记录会分开保存，目前不会自动同步。
+## 隐私与边界
 
-## 参与开发
+我们对数据流向保持透明：
 
-[架构与插件](docs/DEVELOPMENT.md#架构与插件) · [接口契约](docs/RUST_API_CONTRACT.md) · [测试流程](.github/workflows/test.yml) · [版本记录](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [安全问题反馈](SECURITY.md)
+- **主动授权上报。** 中心只保存已接入客户端经你授权提交的内容，不会自动抓取各平台的全部历史聊天。
+- **四类权限范围。** `project` 读取权覆盖获准来源下的全部项目和非项目对话；项目 ID 仅用于筛选上下文，不等同于安全隔离。需要彻底隔离时请部署独立中心。
+- **语音三级权限。** 活动摘要、逐字转写（`transcript:read`）和原始录音（仅限主人）互相独立。
+- **外部服务完全自选。** 只有当你主动配置并授权时，外部大模型或云端语音服务才会收到对应数据。
+- **多中心暂不自动同步。** 多台设备连到同一个中心即可共享记录；各自独立运行的中心互不同步。
 
-遇到问题，欢迎[提个 Issue](https://github.com/gyf2026/MemoBaton/issues/new/choose)，告诉我们你用的设备、版本、做了什么，以及哪里和预期不同。请先删掉私人对话、令牌和配对链接。安全问题请[私下报告](SECURITY.md)。
+更多细节见[安全说明](SECURITY.md)与[隐私说明](docs/README.zh-CN.md#隐私与授权)。
 
-MemoBaton 原名 Memophin（记忆豚），衍生自 Locket。[Apache License 2.0](LICENSE) · [项目署名](NOTICE) · [第三方声明](THIRD_PARTY.txt)
+## 文档与参与开发
+
+| 主题 | 链接 |
+|---|---|
+| 文档中心与常见问题 | [docs/README.zh-CN.md](docs/README.zh-CN.md) · [English](docs/README.md) |
+| 安装部署、配对与备份 | [docs/GETTING_STARTED.zh-CN.md](docs/GETTING_STARTED.zh-CN.md) |
+| 接入 AI 助手与 OAuth | [docs/AGENTS_GUIDE.zh-CN.md](docs/AGENTS_GUIDE.zh-CN.md) |
+| 语音录音、声纹与 ESP32 | [docs/RECORDING.zh-CN.md](docs/RECORDING.zh-CN.md) |
+| 架构、插件与测试 | [docs/DEVELOPMENT.zh-CN.md](docs/DEVELOPMENT.zh-CN.md) · [接口契约](docs/RUST_API_CONTRACT.md) |
+| 贡献指南与变更记录 | [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md) |
+
+遇到问题或有想法，欢迎[提一个 Issue](https://github.com/gyf2026/MemoBaton/issues/new/choose)（提交前请移除私人对话、令牌和配对链接）。安全漏洞请通过[私密渠道报告](SECURITY.md)。
+
+<sub>MemoBaton 原名 Memophin（记忆豚），衍生自 Locket。基于 [Apache-2.0](LICENSE) 开源 · [NOTICE](NOTICE) · [THIRD_PARTY.txt](THIRD_PARTY.txt)</sub>

@@ -2,9 +2,13 @@
 
 ## Reporting a Vulnerability
 
-Please **do not** open a public issue for security vulnerabilities.
+Do not disclose security issues in public issues, pull requests or discussions.
 
-Use the private **Report a vulnerability** option in the repository Security tab when available. Otherwise request a private contact channel without posting sensitive details. Include:
+Use **Security → Report a vulnerability** on [GitHub](https://github.com/gyf2026/MemoBaton/security) when available. While the repository is private, invited collaborators can use a private repository issue to request a confidential channel from the owner. Keep the report itself out of issues, including issues that could become public later. If the button is unavailable, request a private channel from [the maintainer](https://github.com/gyf2026) without disclosing the details.
+
+安全问题请通过仓库 Security 页的 **Report a vulnerability** 私下提交。若入口不可用，请先向维护者索取私密联系方式。请勿在 Issue 或 PR 中披露细节，也不要附上令牌、二维码、录音、真实对话或数据库。
+
+In the private report, include the following details.
 
 - A clear description of the vulnerability and affected component (`memobaton-server`, `memobaton-desktop`, `frontend/web`, `frontend/mobile`, or `android/`).
 - Minimal reproduction steps using an isolated test instance.

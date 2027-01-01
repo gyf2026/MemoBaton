@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "Security reports · 安全问题"
+    url: https://github.com/gyf2026/MemoBaton/blob/main/SECURITY.md
+    about: "Do not share vulnerabilities in issues. 请按安全说明私下报告。"
+  - name: "Installation and assistant setup · 安装与接入"
+    url: https://github.com/gyf2026/MemoBaton/blob/main/docs/README.md
+    about: "Start with the setup guides and FAQ. 先查阅部署指南和常见问题。"

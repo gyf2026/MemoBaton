@@ -1,0 +1,64 @@
+"""Check documentation paths in the Git index and files in the Pages build."""
+
+from html.parser import HTMLParser
+from pathlib import Path
+import posixpath
+import re
+import subprocess
+import sys
+from urllib.parse import unquote, urlsplit
+
+tracked = set(subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0")) - {""}
+site = Path(sys.argv[1])
+built = {p.relative_to(site).as_posix() for p in site.rglob("*") if p.is_file()}
+errors = []
+
+
+def check(source, link, files):
+    url = urlsplit(link)
+    if url.scheme or url.netloc:
+        if not link.startswith("https://github.com/gyf2026/MemoBaton/blob/main/"):
+            return
+        target = unquote(url.path.split("/blob/main/", 1)[1])
+        files = tracked
+    elif url.path:
+        target = posixpath.normpath(posixpath.join(posixpath.dirname(source), unquote(url.path)))
+    else:
+        return
+    if target != "." and target not in files and not any(f.startswith(target + "/") for f in files):
+        errors.append(f"{source} -> {link}")
+
+
+class Links(HTMLParser):
+    def __init__(self, source, files):
+        super().__init__()
+        self.source = source
+        self.files = files
+        self.ids = set()
+        self.fragments = set()
+
+    def handle_starttag(self, tag, attrs):
+        for key, value in attrs:
+            if key == "id":
+                self.ids.add(value)
+            if key in ("src", "href", "poster") and value:
+                check(self.source, value, self.files)
+                if value.startswith("#"):
+                    self.fragments.add(value[1:])
+
+
+for name in sorted(tracked):
+    if name.endswith(".md"):
+        body = re.sub(r"^```.*?^```", "", Path(name).read_text(encoding="utf-8"), flags=re.S | re.M)
+        for link in re.findall(r"\]\(([^\s)]+)", body):
+            check(name, link, tracked)
+        Links(name, tracked).feed(body)
+    if name.endswith(".html") and name.startswith("website/"):
+        Links(name, tracked).feed(Path(name).read_text(encoding="utf-8"))
+
+page = Links("index.html", built)
+page.feed((site / "index.html").read_text(encoding="utf-8"))
+errors.extend(f"Missing site anchor #{anchor}" for anchor in page.fragments - page.ids)
+if errors:
+    raise SystemExit("\n".join(errors))
+print(f"Checked repository documentation and {len(built)} static site files")

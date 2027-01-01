@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MemoBaton — Self-hosted memory for AI assistants</title>
+  <meta name="description" content="Let AI assistants pick up a project with your original instructions, corrections and open tasks. Run MemoBaton on your own computer, server or Android device.">
+  <link rel="icon" href="../docs/assets/memobaton-icon.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./site.js" defer></script>
+</head>
+<body id="top">
+<svg class="symbols" width="0" height="0" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M6 18 18 6M6 6h12v12"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M6 4v16l14-8z" fill="currentColor"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M5 5 19 19M5 19 19 5"/></symbol>
+  <symbol id="language" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+</svg>
+<a href="#main" class="skip"><span lang="en">Skip to content</span><span lang="zh">跳到正文</span></a>
+<header class="wrap">
+  <a class="brand" href="#top"><img src="../docs/assets/memobaton-icon.png" alt="" width="36" height="36">MemoBaton</a>
+  <nav id="nav">
+    <a href="#features"><span lang="en">Features</span><span lang="zh">产品功能</span></a>
+    <a href="#setup"><span lang="en">Setup</span><span lang="zh">安装接入</span></a>
+    <a href="#privacy"><span lang="en">Privacy</span><span lang="zh">数据隐私</span></a>
+    <a href="#faq"><span lang="en">FAQ</span><span lang="zh">常见问题</span></a>
+    <a href="https://github.com/gyf2026/MemoBaton/blob/main/docs/README.md"><span lang="en">Docs</span><span lang="zh">文档中心</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+  </nav>
+  <div class="tools">
+    <button id="lang"><svg class="icon" aria-hidden="true"><use href="#language"/></svg><span lang="en">中文</span><span lang="zh">English</span></button>
+    <a class="repo" href="https://github.com/gyf2026/MemoBaton">GitHub<svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+    <button id="menu" aria-controls="nav" aria-expanded="false">
+      <span class="sr" lang="en">Menu</span><span class="sr" lang="zh">导航菜单</span>
+      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M3 8h18M3 16h18"/></svg>
+    </button>
+  </div>
+</header>
+<main id="main">
+  <section class="wrap hero">
+    <div class="intro">
+      <h1><span lang="en">Switch assistants.<br>Pick up where<br>you left off.</span><span lang="zh">换个 AI，<br>接着做。</span></h1>
+      <p lang="en">MemoBaton keeps your instructions, corrections and open tasks in one place you host. Give your next AI assistant the context to continue.</p>
+      <p lang="zh">把需求原话、后续纠正和未完成的事，留在你自己的记忆中心。授权下一个 AI 接手，少讲一遍前因后果。</p>
+      <div class="actions">
+        <a href="#setup" class="primary"><span lang="en">Get started</span><span lang="zh">开始使用</span></a>
+        <a class="watch" data-preview="gif" href="../docs/assets/demo/handoff.gif"><svg class="icon" aria-hidden="true"><use href="#play"/></svg><span lang="en">Watch a handoff</span><span lang="zh">观看交接演示</span></a>
+      </div>
+    </div>
+    <figure class="handoff">
+      <img class="art" src="./baton.svg" width="600" height="520" alt="">
+      <div class="quote from">
+        <strong lang="en">You, in Claude</strong><strong lang="zh">你在 Claude 里说</strong>
+        <p lang="en">“Switch the export to Markdown. Keep photos on this device.”</p>
+        <p lang="zh">“导出改用 Markdown。照片还是只放在本地。”</p>
+      </div>
+      <div class="quote to">
+        <strong lang="en">Codex picks up</strong><strong lang="zh">Codex 接手后</strong>
+        <p lang="en">“Markdown export passed. Photos stayed local.”</p>
+        <p lang="zh">“Markdown 导出测试通过，照片留在了本地。”</p>
+      </div>
+      <figcaption class="sr"><span lang="en">An example handoff between two connected assistants.</span><span lang="zh">两个已接入助手之间的交接示例。</span></figcaption>
+    </figure>
+  </section>
+
+  <section id="features" class="surface section">
+    <div class="wrap">
+      <div class="row">
+        <h2 lang="en">One project across<br>your devices.</h2>
+        <h2 lang="zh">同一个项目，<br>在不同设备上继续。</h2>
+        <p lang="en">Open the project on your phone to see what changed. Switch to your computer to check the original conversation and pick the next task.</p>
+        <p lang="zh">在手机上看项目有哪些新进展。回到电脑前，打开原始对话核对细节，再选下一件要做的事。</p>
+      </div>
+      <div class="screens">
+        <a href="../docs/assets/demo/desktop.png" data-preview="desktop">
+          <img src="../docs/assets/demo/desktop.png" alt="MemoBaton desktop project view" data-alt="MemoBaton 桌面项目界面" width="1440" height="900">
+        </a>
+        <a href="../docs/assets/demo/mobile.png" data-preview="mobile">
+          <img src="../docs/assets/demo/mobile.png" alt="MemoBaton on a phone" data-alt="MemoBaton 手机界面" width="390" height="844">
+        </a>
+      </div>
+      <p class="note" lang="en">Screenshots and demo use a fictional project. Select an image to enlarge it.</p>
+      <p class="note" lang="zh">截图和演示使用虚构项目数据。点击图片可放大查看。</p>
+      <div class="features">
+        <div><h3 lang="en">Check the exact wording</h3><h3 lang="zh">核对需求原话</h3>
+          <p lang="en">Read the original request alongside later corrections. See which decisions changed and which still apply.</p>
+          <p lang="zh">把最初的要求和后来的纠正放在一起看，分清哪些决定变了、哪些条件还保留。</p></div>
+        <div><h3 lang="en">Follow work to completion</h3><h3 lang="zh">追踪待办和结果</h3>
+          <p lang="en">An assistant can link a finished task to its result. The next one can check that evidence before moving on.</p>
+          <p lang="zh">助手可以把完成的待办关联到实际结果。下一位助手能回看依据，再决定该从哪里继续。</p></div>
+        <div><h3 lang="en">Bring in spoken notes</h3><h3 lang="zh">补充语音记录</h3>
+          <p lang="en">Turn on recording when you need it. With speech recognition configured, review transcripts and speaker labels alongside your work.</p>
+          <p lang="zh">按需开启录音。配置语音识别后，可以回看转写和说话人标签，补上聊天记录之外的细节。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section wrap" id="setup">
+    <h2 lang="en">Set up your hub.</h2><h2 lang="zh">搭建你的记忆中心。</h2>
+    <div class="step">
+      <div>
+        <h3 lang="en">Choose where to run it</h3><h3 lang="zh">选择运行设备</h3>
+        <p lang="en">Start with one device. The commands here run from the <a href="https://github.com/gyf2026/MemoBaton">source directory</a>. Follow the full guide for prerequisites, first sign-in and updates.</p>
+        <p lang="zh">先选一台设备。这些命令在<a href="https://github.com/gyf2026/MemoBaton">源码仓库</a>根目录执行。环境准备、首次登录和更新步骤见安装指南。</p>
+        <a class="more" href="https://github.com/gyf2026/MemoBaton/blob/main/docs/GETTING_STARTED.md"><span lang="en">Installation guide</span><span lang="zh">安装指南</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+      <div class="platforms">
+        <details name="platform" open>
+          <summary>Docker</summary>
+          <p lang="en">Build the image with Docker Compose. On a new volume, initialize the owner before starting the service. Keep the credentials printed by the second command private.</p>
+          <p lang="zh">用 Docker Compose 构建镜像。首次使用新数据卷时，先初始化主人身份，再启动服务。第二条命令会显示凭据，请妥善保存，勿分享终端记录。</p>
+          <pre><code>docker compose -f rust/docker-compose.yml build
+docker compose -f rust/docker-compose.yml run --rm memobaton-rust memobaton-server --data-dir /data pair-local --json
+docker compose -f rust/docker-compose.yml up -d</code></pre>
+          <p lang="en">Open <code>http://127.0.0.1:8766/</code> on the host and sign in with your private <code>console_token</code>.</p>
+          <p lang="zh">在宿主机打开 <code>http://127.0.0.1:8766/</code>，使用上面的 <code>console_token</code> 登录。</p>
+        </details>
+        <details name="platform">
+          <summary>macOS / Linux</summary>
+          <p lang="en">Install the server and both web interfaces with Rust, Node.js and npm. Use the launcher path printed by the installer to start the hub.</p>
+          <p lang="zh">准备 Rust、Node.js 和 npm。安装服务端和双端网页后，按安装提示运行启动器。</p>
+          <pre><code>./rust/scripts/install-rust.sh --build --prefix "$HOME/.local/share/memobaton-rust" --init
+"$HOME/.local/share/memobaton-rust/bin/memobaton-rust"</code></pre>
+        </details>
+        <details name="platform">
+          <summary>Windows</summary>
+          <p lang="en">With Rust, the C++ build tools, Node.js and npm ready, run the PowerShell installer. Start the generated launcher.</p>
+          <p lang="zh">准备 Rust、C++ 构建工具、Node.js 和 npm，在 PowerShell 中安装后运行生成的启动器。</p>
+          <pre><code>.\rust\scripts\install-rust.ps1 -Build -Prefix "$env:LOCALAPPDATA\MemoBatonRust" -Init
+&amp; "$env:LOCALAPPDATA\MemoBatonRust\run-memobaton-rust.ps1"</code></pre>
+        </details>
+        <details name="platform">
+          <summary>Android</summary>
+          <p lang="en">Run the hub on an ARM64 Android phone or connect it to an existing hub. To build a debug APK, prepare the Android SDK, NDK, JDK, Rust and Node.js.</p>
+          <p lang="zh">ARM64 安卓手机既能运行记忆中心，也能连接已有中心。构建调试版 APK 需要 Android SDK、NDK、JDK、Rust 和 Node.js。</p>
+          <pre><code>bash android/scripts/build_android_apk.sh --flavor rustOnly --build-type debug</code></pre>
+          <a class="more" href="https://github.com/gyf2026/MemoBaton/blob/main/android/README.md"><span lang="en">Android build guide</span><span lang="zh">Android 构建指南</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+        </details>
+      </div>
+    </div>
+    <div class="step">
+      <div>
+        <h3 lang="en">Connect two assistants</h3><h3 lang="zh">接入两位助手</h3>
+        <p lang="en">Use MCP over HTTP, the stdio bridge or an HTTP Skill. Each assistant needs its own access grant.</p>
+        <p lang="zh">可通过 MCP HTTP、stdio 桥接或 HTTP Skill 接入。请为每个助手单独授权。</p>
+        <a class="more" href="https://github.com/gyf2026/MemoBaton/blob/main/docs/AGENTS_GUIDE.md"><span lang="en">Assistant setup guide</span><span lang="zh">助手接入指南</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+      <ol>
+        <li><span lang="en">In the hub, choose which categories and sources each assistant may access.</span><span lang="zh">在记忆中心选择每位助手可访问的类目和来源。</span></li>
+        <li><span lang="en">Follow the connection instructions in each client. Have the assistant check its permissions before reading or writing.</span><span lang="zh">按各自客户端的接入指引完成配置。请助手先核对权限，再读写记录。</span></li>
+        <li><span lang="en">Ask one assistant to save a real decision you approve. Ask the other to resume the same project and check the original request.</span><span lang="zh">让第一位助手保存一条你同意记录的真实决定。再让另一位接手同一项目，核对原始要求。</span></li>
+      </ol>
+    </div>
+  </section>
+  <section id="privacy" class="dark section">
+    <div class="wrap row">
+      <h2 lang="en">You decide<br>who sees what.</h2><h2 lang="zh">谁能看什么，<br>由你决定。</h2>
+      <div>
+        <p lang="en">Your hub stores records on the device you choose. Grant access by category and source. Project read access includes all projects and conversations outside projects within those sources.</p>
+        <p lang="zh">记录保存在你选择的设备上。按类目和来源授权后，项目读取权限会覆盖允许来源中的全部项目及非项目助手对话。</p>
+        <p lang="en">Connected assistants can receive the records they read. If you configure a cloud service for transcription or organization, it receives the relevant audio or text. Review those settings before sharing sensitive material.</p>
+        <p lang="zh">接入的助手可以获得它读取的记录。若选择云端转写或整理，相关音频或文字会发送给所选服务。处理敏感内容前，请核对权限和服务配置。</p>
+        <a class="more" href="https://github.com/gyf2026/MemoBaton/blob/main/SECURITY.md"><span lang="en">Security policy</span><span lang="zh">安全说明</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+    </div>
+  </section>
+  <section id="faq" class="section wrap row">
+    <h2 lang="en">Common<br>questions.</h2><h2 lang="zh">常见问题。</h2>
+    <div>
+      <details>
+        <summary><span lang="en">Do I need another AI subscription?</span><span lang="zh">还要订阅一个大模型吗？</span></summary>
+        <p lang="en">No. Your existing assistant can retrieve saved turns and tasks without a separate language model on the hub. Automatic summaries are optional.</p>
+        <p lang="zh">不用。现有助手可以直接读取获准的对话和待办，中心无需额外配置大模型。自动摘要可选。</p>
+      </details>
+      <details>
+        <summary><span lang="en">Does MemoBaton record every chat?</span><span lang="zh">所有聊天都会被自动记录吗？</span></summary>
+        <p lang="en">The hub receives what a connected client submits. Check the client’s capabilities, permissions and sync settings. You can also ask an authorized assistant to save a specific decision.</p>
+        <p lang="zh">中心接收的是接入端提交的内容，范围取决于客户端能力、授权和同步设置。你也可以请已授权助手单独保存某条决定。</p>
+      </details>
+      <details>
+        <summary><span lang="en">Can I switch between a phone and a laptop?</span><span lang="zh">手机和电脑能接着做同一件事吗？</span></summary>
+        <p lang="en">Yes. Connect both to the same reachable hub with a one-time pairing link for each device. Independent hubs do not sync automatically.</p>
+        <p lang="zh">可以。先让两台设备都能访问同一中心，再分别用一次性链接配对。不同中心之间暂不自动同步。</p>
+      </details>
+      <details>
+        <summary><span lang="en">Can I use the hub without a microphone?</span><span lang="zh">不开麦克风也可以用吗？</span></summary>
+        <p lang="en">Yes. Project history, task tracking and handoffs work with recording disabled.</p>
+        <p lang="zh">可以。关闭录音也能查看项目历史、追踪待办和交接工作。</p>
+      </details>
+      <details>
+        <summary><span lang="en">Where do I start as a contributor?</span><span lang="zh">想参与开发，从哪里开始？</span></summary>
+        <p lang="en">Read the <a href="https://github.com/gyf2026/MemoBaton/blob/main/docs/DEVELOPMENT.md">development guide</a> for the architecture and plugin model. For changes and tests, see <a href="https://github.com/gyf2026/MemoBaton/blob/main/CONTRIBUTING.md">contributing</a>.</p>
+        <p lang="zh">先看<a href="https://github.com/gyf2026/MemoBaton/blob/main/docs/DEVELOPMENT.md">开发指南</a>了解架构和插件机制。改动和测试要求见<a href="https://github.com/gyf2026/MemoBaton/blob/main/CONTRIBUTING.md">贡献指南</a>。</p>
+      </details>
+    </div>
+  </section>
+</main>
+<footer class="wrap">
+  <a class="brand" href="#top"><img src="../docs/assets/memobaton-icon.png" alt="" width="32" height="32">MemoBaton</a>
+  <a href="https://github.com/gyf2026/MemoBaton/blob/main/docs/README.md"><span lang="en">Documentation</span><span lang="zh">文档中心</span></a>
+  <a href="https://github.com/gyf2026/MemoBaton/blob/main/LICENSE">Apache 2.0</a>
+  <a href="https://github.com/gyf2026/MemoBaton">GitHub</a>
+</footer>
+<dialog id="viewer" aria-labelledby="caption">
+  <div class="toolbar">
+    <p id="caption"></p>
+    <a id="full" target="_blank" rel="noopener"><span lang="en">Full size</span><span lang="zh">查看原图</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
+    <button id="dismiss" autofocus><span class="sr" lang="en">Close</span><span class="sr" lang="zh">关闭</span><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button>
+  </div>
+  <img alt="">
+</dialog>
+</body>
+</html>

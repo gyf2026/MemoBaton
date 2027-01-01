@@ -1,6 +1,8 @@
 # Contributing to MemoBaton
 
-Thank you for helping improve MemoBaton!
+Contributions in English and Chinese are welcome. See the [development guide](docs/DEVELOPMENT.md) for architecture and setup. Use the [security reporting process](SECURITY.md) for sensitive issues.
+
+欢迎中英文贡献。请先阅读[开发指南](docs/DEVELOPMENT.md)，用虚构数据在独立实例复现问题。安全问题请遵循[私密报告流程](SECURITY.md)。
 
 ## Repository Layout
 
@@ -47,6 +49,9 @@ python3 android/scripts/check_package.py android/app/libs/memophin-tsnet.aar
 When a dependency changes, compare both Cargo lockfiles, npm runtime packages, Gradle release dependencies and the Go modules from `go version -m` on the extracted `libgojni.so` with [THIRD_PARTY.txt](THIRD_PARTY.txt). Retain upstream notices for each runtime version. Recheck the packaged archives after rebuilding.
 
 ## Pull Requests
+
+Start from the current `main` in a fork or a local feature branch. Open a pull request against `main` and link the issue or describe the user scenario. For larger changes, discuss the design and permission boundaries before implementation. Use synthetic examples in UI captures.
+
 
 - Keep changes focused and reuse existing shared modules where possible.
 - Include the verification commands you ran and their outcomes in your PR description.

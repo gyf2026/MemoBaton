@@ -38,7 +38,13 @@ struct Consent {
     issuer: String,
     handle: String,
     request: Authorize,
-    preview: Option<(i64, Vec<String>)>,
+    preview: Option<(i64, Preview)>,
+}
+
+#[derive(Clone, PartialEq)]
+struct Preview {
+    scopes: Vec<String>,
+    sources: Option<Vec<String>>,
 }
 
 pub(super) struct Binding {
@@ -97,7 +103,7 @@ impl Pool {
                 return Err(StoreError::InvalidGrant);
             }
         } else {
-            persist(s, &id, &c, &p.scopes)?;
+            persist(s, &id, &c, &p.scopes, None)?;
         }
         let mut result = json!({"client_id":id,"expires_in":LIFETIME.as_secs(),"issuer":c.issuer});
         self.remove(&id);
@@ -130,25 +136,18 @@ impl Pool {
     }
 }
 
-fn preview_scopes(
-    s: &AppState,
-    issuer: &Principal,
-    c: &Registration,
-) -> Result<Vec<String>, Response> {
-    if c.linked.is_some() {
-        return identity(s, c)
-            .map(|p| p.scopes)
-            .ok_or_else(|| invalid("invalid_grant"));
+fn preview_grant(s: &AppState, issuer: &Principal, c: &Registration) -> Result<Preview, Response> {
+    if c.token_id.is_none() {
+        return Ok(Preview {
+            scopes: crate::api::agent_preset(s, issuer, "both")?,
+            sources: None,
+        });
     }
-    let preset = crate::api::agent_preset(s, issuer, "both")?;
-    if c.token_id.is_some() {
-        let p = identity(s, c).ok_or_else(|| invalid("invalid_grant"))?;
-        if valid_oauth_category_scopes(&p.scopes).is_none() {
-            return Err(invalid("invalid_grant"));
-        }
-        return Ok(p.scopes);
+    let p = identity(s, c).ok_or_else(|| invalid("invalid_grant"))?;
+    if c.linked.is_none() && valid_oauth_category_scopes(&p.scopes).is_none() {
+        return Err(invalid("invalid_grant"));
     }
-    Ok(preset)
+    Ok(Preview { scopes: p.scopes, sources: p.allowed_sources })
 }
 
 fn persist(
@@ -156,6 +155,7 @@ fn persist(
     id: &str,
     c: &Registration,
     scopes: &[String],
+    preview: Option<&Preview>,
 ) -> Result<Principal, StoreError> {
     if s.store.read_only {
         return Err(StoreError::ReadOnly);
@@ -185,13 +185,26 @@ fn persist(
             }
         }
         let token_id = if let Some(tid) = c.token_id {
-            let live: bool = tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM tokens WHERE id=? AND COALESCE(revoked_at,'')='')",
-                [tid],
-                |r| r.get(0),
-            )?;
-            if !live {
-                return Err(StoreError::InvalidGrant);
+            // Recheck inside the write transaction so a concurrent edit or revocation wins.
+            let live = memobaton_core::store::principal_snapshot(&tx, tid)?
+                .ok_or(StoreError::InvalidGrant)?;
+            if let Some(original) = &c.linked {
+                if original != &live {
+                    return Err(StoreError::InvalidGrant);
+                }
+            } else {
+                let expected = preview.ok_or(StoreError::InvalidGrant)?;
+                if live.client != "oauth" || live.scopes != expected.scopes
+                    || live.allowed_sources != expected.sources
+                {
+                    return Err(StoreError::InvalidGrant);
+                }
+                if live.scopes != scopes {
+                    tx.execute(
+                        "UPDATE tokens SET scopes=? WHERE id=?",
+                        (json!(scopes).to_string(), tid),
+                    )?;
+                }
             }
             tid
         } else {
@@ -223,7 +236,7 @@ fn persist(
             p.scopes == scopes
                 && match &c.linked {
                     Some(original) => original == p,
-                    None => p.client == "oauth" && p.allowed_sources.is_none(),
+                    None => p.client == "oauth" && preview.is_some_and(|v| v.sources == p.allowed_sources),
                 }
         })
         .ok_or(StoreError::InvalidGrant)
@@ -543,8 +556,8 @@ pub(crate) async fn lookup(
     let Some(client) = db.pool.clients.get(&id) else {
         return invalid("invalid_client");
     };
-    let scopes = match preview_scopes(&s, &issuer, client) {
-        Ok(scopes) => scopes,
+    let grant = match preview_grant(&s, &issuer, client) {
+        Ok(grant) => grant,
         Err(e) => return e,
     };
     let name = client.name.clone();
@@ -556,13 +569,13 @@ pub(crate) async fn lookup(
     if consent
         .preview
         .as_ref()
-        .is_some_and(|(owner, previous)| *owner != issuer.id || previous != &scopes)
+        .is_some_and(|(owner, previous)| *owner != issuer.id || previous != &grant)
     {
         return invalid("invalid_request");
     }
-    consent.preview = Some((issuer.id, scopes.clone()));
+    consent.preview = Some((issuer.id, grant.clone()));
     let mut body = json!({
-        "client_id":id, "client_name":name, "scopes":scopes,
+        "client_id":id, "client_name":name, "scopes":grant.scopes, "allowed_sources":grant.sources,
         "issuer":base, "redirect_uri":consent.request.redirect_uri,
         "expires_in":consent.expires.saturating_duration_since(Instant::now()).as_secs()
     });
@@ -653,11 +666,11 @@ pub(crate) async fn decide(
             let Some(client) = db.pool.clients.get_mut(&id) else {
                 return invalid("invalid_client");
             };
-            let scopes = match preview_scopes(&s, &issuer, client) {
-                Ok(scopes) => scopes,
+            let grant = match preview_grant(&s, &issuer, client) {
+                Ok(grant) => grant,
                 Err(e) => return e,
             };
-            if preview != scopes || client.expires <= Instant::now() {
+            if preview != grant || client.expires <= Instant::now() {
                 return invalid("invalid_request");
             }
             let effective_scopes = if client.linked.is_none() {
@@ -666,16 +679,16 @@ pub(crate) async fn decide(
                         Some(valid) => valid,
                         None => return invalid("invalid_scope"),
                     },
-                    None => scopes,
+                    None => grant.scopes,
                 }
             } else {
-                scopes
+                grant.scopes
             };
             client.last_redirect = redirect.clone();
             let principal = if let Some(p) = &client.linked {
                 p.clone()
             } else {
-                match persist(&s, &id, client, &effective_scopes) {
+                match persist(&s, &id, client, &effective_scopes, Some(&preview)) {
                     Ok(p) => p,
                     Err(_) => return invalid("invalid_grant"),
                 }
@@ -702,6 +715,16 @@ pub(crate) async fn decide(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn consent_allows_only_transcript_read() {
+        let read = String::from("transcript:read");
+        assert!(valid_oauth_category_scopes(std::slice::from_ref(&read)).is_some());
+        for scope in ["transcript:write", "transcript:future", "audio:upload", "owner"] {
+            assert!(valid_oauth_category_scopes(&[read.clone(), scope.into()]).is_none());
+        }
+    }
+
     use crate::{api::build_router, ServerConfig};
 
     #[tokio::test]

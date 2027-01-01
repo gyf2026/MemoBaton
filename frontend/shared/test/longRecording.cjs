@@ -8,7 +8,7 @@ module.exports = async function longRecording(page, dbPath, id, touch) {
   const db = new DatabaseSync(dbPath);
   const file = "range-fixture.wav";
   const path = join(dirname(dbPath), "audio", file);
-  const previous = db.prepare("SELECT path FROM audio WHERE id=?").get(id);
+  const previous = db.prepare("SELECT path,source_id,started_at FROM audio WHERE id=?").get(id);
   const total = 1800 * 32000 + 44;
   const header = Buffer.alloc(44);
   header.write("RIFF");
@@ -27,27 +27,27 @@ module.exports = async function longRecording(page, dbPath, id, touch) {
   fs.truncateSync(path, total);
   const update = db.prepare("UPDATE audio SET path=? WHERE id=?");
   update.run(file, id);
+  // Use the real segment endpoint, 15 minutes into the recording.
+  const origin = Date.parse(previous.started_at);
+  const at = (second) => new Date(origin + second * 1000).toISOString();
+  const segment = db.prepare(
+    "INSERT INTO segments(source_id,audio_id,started_at,ended_at,text) VALUES(?,?,?,?,?)"
+  ).run(previous.source_id, id, at(900), at(940), "长录音900").lastInsertRowid;
   const dialog = page.getByRole("dialog");
   const press = (el) => (touch ? el.tap() : el.click());
   const segments = "**/api/segments?*";
-  const audio = "**/api/recordings/" + id + "/audio";
+  const audio = "**/api/segments/" + segment + "/audio";
   const responses = [];
   const measure = (res) => {
-    if (res.url().endsWith("/recordings/" + id + "/audio") && res.status() === 206)
+    if (res.url().endsWith("/segments/" + segment + "/audio") && res.status() === 206)
       responses.push(res);
   };
   const rows = (route) =>
     route.fulfill({
       json: {
-        audio_started_at: new Date(0).toISOString(),
+        audio_started_at: at(0),
         has_more: false,
-        items: [900, 903, 906].map((at) => ({
-          id: at,
-          audio_id: id,
-          has_audio: true,
-          started_at: new Date(at * 1000).toISOString(),
-          text: "长录音" + at,
-        })),
+        items: [{id:segment, audio_id:id, has_audio:true, started_at:at(900), ended_at:at(940), text:"长录音900"}],
       },
     });
   const noRange = (route) => route.fulfill({
@@ -61,17 +61,19 @@ module.exports = async function longRecording(page, dbPath, id, touch) {
     page.on("response", measure);
     await press(dialog.getByText("刷新转写"));
     const player = dialog.locator(".speech-transcript audio");
-    for (const cue of [900, 903, 906]) {
-      await press(
-        dialog
-          .locator(".utter")
-          .filter({ hasText: "长录音" + cue })
-          .getByText("回听本段"),
-      );
+    const play = () => press(dialog.locator(".utter").filter({ hasText: "长录音900" }).getByText("回听本段"));
+    await play();
+    for (const cue of [0, 3, 6]) {
+      if (cue) {
+        const seek = dialog.locator("details").filter({has: page.locator('input[name="second"]')});
+        if (!(await seek.evaluate(el => el.open))) await press(seek.locator("summary"));
+        await seek.locator("input").fill(String(cue));
+        await press(seek.getByText("跳转", {exact:true}));
+      }
       await page.waitForFunction((sec) => {
         const el = document.querySelector(".speech-transcript audio");
         return el && el.duration > 16 && el.currentTime >= sec && el.currentTime < sec + 2;
-      }, cue - 900);
+      }, cue);
       assert.equal(await player.count(), 1);
       await player.evaluate((el) => el.pause());
     }
@@ -93,21 +95,25 @@ module.exports = async function longRecording(page, dbPath, id, touch) {
     // Finish this window and make sure the next request starts at the exact next sample.
     const continued = page.waitForRequest(
       (req) =>
-        req.url().endsWith("/recordings/" + id + "/audio") &&
-        req.headers().range?.startsWith("bytes=" + (900 * 32000 + 44 + 524244) + "-"),
+        req.url().endsWith("/segments/" + segment + "/audio") &&
+        req.headers().range?.startsWith("bytes=" + (44 + 524244) + "-"),
     );
     await player.evaluate((el) => el.dispatchEvent(new Event("ended")));
     await continued;
-    await dialog.getByText(/本段从第 916 秒开始/).waitFor();
+    await dialog.getByText(/本段从第 16 秒开始/).waitFor();
+    const close = () => press(dialog.getByText("收起回听", {exact:true}));
+    await close();
     await page.route(audio, noRange);
-    await press(dialog.locator(".utter").filter({ hasText: "长录音900" }).getByText("回听本段"));
+    await play();
     await dialog.getByText(/无法安全分段播放/).waitFor();
     assert.equal(await player.count(), 0);
     await page.unroute(audio, noRange);
-    await press(dialog.locator(".utter").filter({ hasText: "长录音903" }).getByText("回听本段"));
+    await close();
+    await play();
     await player.waitFor();
+    await close();
     await page.route(audio, denied);
-    await press(dialog.locator(".utter").filter({ hasText: "长录音900" }).getByText("回听本段"));
+    await play();
     await dialog.getByText(/原音仅限所有者/).waitFor();
     assert(await dialog.evaluate((el) => el.matches(":modal")), "Playback denial must keep the transcript modal");
     assert.equal(await player.count(), 0);
@@ -125,6 +131,7 @@ module.exports = async function longRecording(page, dbPath, id, touch) {
     await page.unroute(segments, rows);
     await page.unroute(audio, noRange);
     await page.unroute(audio, denied);
+    db.prepare("DELETE FROM segments WHERE id=?").run(segment);
     update.run(previous.path, id);
     db.close();
     fs.unlinkSync(path);

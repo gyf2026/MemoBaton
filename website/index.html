@@ -115,8 +115,8 @@
     <div class="step">
       <div>
         <h3 lang="en">Choose where to run it</h3><h3 lang="zh">选择运行设备</h3>
-        <p lang="en">An ARM64 Android phone can host the hub on its own. On Mac or Windows, install the released app with one command. For Docker or a server build, run the commands from the repository root.</p>
-        <p lang="zh">一部 ARM64 安卓手机就能独立运行中心。Mac 和 Windows 可用一条命令安装已发布的桌面版。使用 Docker 或编译服务端时，请在源码根目录执行命令。</p>
+        <p lang="en">An ARM64 Android phone can host the hub on its own. On Mac or Windows, use the desktop installer after the first release. You can also run Docker or build from source.</p>
+        <p lang="zh">一部 ARM64 安卓手机就能独立运行中心。首版发布后，Mac 和 Windows 可用一条命令安装桌面版。也可以用 Docker 部署或从源码构建。</p>
         <p lang="en">To add a second device, make sure it can reach the hub. Under Connected devices, create a one-time pairing link. Scan the QR code on Android or paste the link. Only pair devices you trust.</p>
         <p lang="zh">想在另一台设备上继续？先确认它能访问中心，在「已连接设备」生成一次性配对链接。安卓端可扫码，也可以粘贴链接。只为自己信任的设备配对。</p>
         <a class="more" href="https://github.com/gyf2026/MemoBaton/blob/main/docs/GETTING_STARTED.md"><span lang="en">Installation guide</span><span lang="zh">安装指南</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
@@ -141,11 +141,11 @@
         </details>
         <details name="platform">
           <summary>Docker</summary>
-          <p lang="en">Build the image with Docker Compose. On a new volume, initialize the owner before starting the service. Keep the credentials printed by the second command private.</p>
-          <p lang="zh">用 Docker Compose 构建镜像。首次使用新数据卷时，先初始化主人身份，再启动服务。第二条命令会显示凭据，请妥善保存，勿分享终端记录。</p>
+          <p lang="en">Run Docker Compose from the source directory. On a new volume, initialize the owner before starting the service. Keep the credentials printed by the second command private.</p>
+          <p lang="zh">在源码根目录运行 Docker Compose。首次使用新数据卷时，先初始化主人身份，再启动服务。第二条命令会显示凭据，请妥善保存，勿分享终端记录。</p>
           <pre><code>docker compose -f rust/docker-compose.yml build
 docker compose -f rust/docker-compose.yml run --rm memobaton-rust memobaton-server --data-dir /data pair-local --json
-docker compose -f rust/docker-compose.yml up -d</code></pre>
+docker compose -f rust/docker-compose.yml up -d --wait</code></pre>
           <p lang="en">Open <code>http://127.0.0.1:8766/</code> on the host and sign in with your private <code>console_token</code>.</p>
           <p lang="zh">在宿主机打开 <code>http://127.0.0.1:8766/</code>，使用上面的 <code>console_token</code> 登录。</p>
         </details>
@@ -180,7 +180,7 @@ docker compose -f rust/docker-compose.yml up -d</code></pre>
         <a class="more" href="https://github.com/gyf2026/MemoBaton/blob/main/docs/AGENTS_GUIDE.md"><span lang="en">Assistant setup guide</span><span lang="zh">助手接入指南</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
       <ol>
-        <li><span lang="en">Choose “Connect agent” for each assistant. Give the first project write access and the second project read access for the relevant sources. Review each grant, generate the configuration and apply it in the client.</span><span lang="zh">分别点击「接入 Agent」，给第一位助手项目写入权，给第二位助手相应来源的项目读取权。核对权限后点击「授权并生成配置」，再按提示应用到各自的客户端。</span></li>
+        <li><span lang="en">If your client supports OAuth dynamic registration, enter the HTTPS MCP URL and approve access in your browser. Otherwise use “Connect agent” to generate a configuration. Give the first assistant project write access and the second project read access.</span><span lang="zh">支持 OAuth 动态注册时，在客户端填入 HTTPS MCP 地址，在浏览器确认权限。其他客户端可用「接入 Agent」生成配置。给第一位助手项目写入权，给第二位助手项目读取权。</span></li>
         <li><span lang="en">Ask the first assistant, “Save this decision in the Demo project. The demo moved to Thursday and still needs to work offline.” Check that it appears in your hub.</span><span lang="zh">告诉第一位助手：“请在演示项目里记下，演示提前到周四，仍要支持离线运行。”在中心确认记录已保存。</span></li>
         <li><span lang="en">Ask the second, “Check the Demo project. When is the demo and what do I need to test?” Look for Thursday and an offline rehearsal.</span><span lang="zh">问第二位助手：“查一下演示项目，哪天演示？还要测什么？”看看它能否找出周四的日期和断网彩排的要求。</span></li>
       </ol>

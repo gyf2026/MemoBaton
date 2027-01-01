@@ -16,6 +16,8 @@ export function usePlayback(
   segmentId?: number,
 ) {
   const { client, canPlaySpeech } = s;
+  // A segment WAV has its own time origin. Subsequent seeks are relative to that WAV.
+  const initialCue = segmentId == null ? cue : 0;
   const audio = useRef<HTMLAudioElement>(null);
   const [loading, busy] = useState(false);
   const [source, show] = useState<{ url: string; clip: Clip; cue: number; autoplay: boolean }>();
@@ -52,19 +54,17 @@ export function usePlayback(
     error();
     try {
       const clip = segmentId != null
-        ? await client.segmentAudioWindow(segmentId, ctl.signal, 0, previous)
+        ? await client.segmentAudioWindow(segmentId, ctl.signal, at, previous)
         : await client.recordingWindow(id, ctl.signal, at, previous);
-      // Standalone segment WAVs always start at 0s (not clip-relative offset `at`).
-      const targetCue = segmentId != null ? 0 : at;
       if (ctl.signal.aborted) return;
       if (state.url && state.clip === clip && audio.current) {
-        audio.current.currentTime = Math.max(0, targetCue - clip.start);
+        audio.current.currentTime = Math.max(0, at - clip.start);
         if (autoplay) void audio.current.play().catch(() => {});
       } else {
         if (state.url) URL.revokeObjectURL(state.url);
         state.clip = clip;
         state.url = URL.createObjectURL(clip.blob);
-        show({ url: state.url, clip, cue: targetCue, autoplay });
+        show({ url: state.url, clip, cue: at, autoplay });
       }
     } catch (e) {
       if (!ctl.signal.aborted) {
@@ -96,9 +96,9 @@ export function usePlayback(
     };
   }, [client, id, canPlaySpeech, segmentId]);
   useEffect(() => {
-    if (inline) void seek(cue, true);
+    if (inline) void seek(initialCue, true);
     else stop();
-  }, [client, id, canPlaySpeech, inline, cue, segmentId]);
+  }, [client, id, canPlaySpeech, inline, initialCue, segmentId]);
 
   const element = source && (
     <>
@@ -150,5 +150,5 @@ export function usePlayback(
       )}
     </>
   );
-  return { element, loading, stop, toggle: () => (source ? stop() : seek(cue, inline)) };
+  return { element, loading, stop, toggle: () => (source ? stop() : seek(initialCue, inline)) };
 }

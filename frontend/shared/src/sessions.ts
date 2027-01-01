@@ -60,5 +60,6 @@ export function isAgentGrant(t: { scopes: string[]; client?: string | null; via?
 
 export function oauthScopesAllowed(scopes: string[]) {
   return Array.isArray(scopes) && scopes.every(scope => typeof scope === "string" &&
-    !["owner", "admin", "all_projects", "device:management", "recording:upload", "transcript:write"].includes(scope));
+    (scope === "transcript:read" || !scope.startsWith("transcript:")) &&
+    !["owner", "admin", "all_projects", "device:management", "recording:upload", "audio:upload"].includes(scope));
 }

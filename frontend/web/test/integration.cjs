@@ -418,14 +418,14 @@ async function main() {
   await click("客户端");
   await see("一次性跨设备配对链接");
   const purposes = page.getByRole("group", { name: "配对用途" }).getByRole("button");
-  assert.deepEqual(await purposes.allTextContents(), ["客户端", "录音设备", "其他记忆中心"]);
+  assert.deepEqual(await purposes.allTextContents(), ["客户端", "录音设备", "浏览器访问"]);
   const note = page.getByLabel("设备备注（必填）");
   await note.fill(" 　");
   assert(await page.getByRole("button", { name: "生成一次性配对链接" }).isDisabled());
   await note.fill("  书房设备  ");
   for (const [index, purpose, scopes] of [
     [1, "device_record", ["transcript:write"]],
-    [2, "remote_sync", ["memory:read", "memory:write", "commitments:write"]],
+    [2, "mobile_client", ["owner"]],
   ]) {
     await purposes.nth(index).click();
     assert.equal(await page.getByLabel("客户端权限").count(), 0);
@@ -435,7 +435,7 @@ async function main() {
     const request = response.request().postDataJSON();
     assert.equal(request.ttl_secs, 600);
     assert.equal(request.display_name, "书房设备");
-    assert.equal(request.management, undefined);
+    assert.equal(request.management, purpose === "mobile_client" ? true : undefined);
     const grant = await response.json();
     assert.equal(Date.parse(grant.expires_at) - Date.parse(grant.created_at), 600000);
     assert.equal(grant.purpose, purpose);
@@ -456,14 +456,14 @@ async function main() {
     assert.deepEqual((await (await claim()).json()).scopes, scopes);
     assert.equal((await claim()).status, 409);
   }
-  await purposes.first().click();
-  const access = page.getByLabel("客户端权限", { exact: true });
-  await access.selectOption("management");
-  await click("生成一次性配对链接");
   const issued = page.locator('[data-testid="issued-pairing-card"]');
-  await issued.getByText(/admin.*commitments:write/).waitFor();
-  assert((await issued.locator("pre").innerText()).startsWith("https://demo.invalid/mobile/#pair="));
-  await access.selectOption("basic");
+  await issued.getByText(/权限：owner/).waitFor();
+  const mobileUrl = (await issued.locator("pre").innerText()).trim();
+  assert(mobileUrl.startsWith("https://demo.invalid/mobile/#pair="));
+  await click("电脑浏览器链接");
+  assert((await issued.locator("pre").innerText()).trim() === mobileUrl.replace("/mobile/", "/"));
+  await purposes.first().click();
+  await see("此链接授予完整所有者权限");
   assert.equal(await issued.count(), 0);
   await click("生成一次性配对链接");
   await page.locator('[data-testid="issued-pairing-card"]').waitFor();

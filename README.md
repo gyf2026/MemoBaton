@@ -45,8 +45,8 @@ The demo runs in the English desktop console. Conversations and test counts are 
 
 ## Quick start
 
-1. **Start with one device.** An [ARM64 Android phone](android/README.md) can host the hub by itself. You can also install the desktop app or use Docker below.
-2. **Connect an assistant.** Choose **Connect agent**, review permissions, generate the configuration and apply it in your client. [Try saving and retrieving a decision](docs/AGENTS_GUIDE.md#try-a-real-handoff).
+1. **Choose a device.** An [ARM64 Android phone](android/README.md) can host the hub. On Mac or Windows, use the desktop installer below. Before the first release, use [Docker Compose](#docker-compose) or [build from source](docs/GETTING_STARTED.md#standalone-server).
+2. **Connect an assistant if you like.** For OAuth clients with dynamic registration, enter the hub’s HTTPS MCP URL and approve access in your browser. For other clients, use **Connect agent** to generate a configuration. [Try a handoff](docs/AGENTS_GUIDE.md#try-a-real-handoff).
 3. **Add devices when you need them.** Make sure your other device can reach the hub. Under **Connected devices**, generate a one-time link. Scan the QR code on Android or paste the link on a trusted device to [pair it](docs/GETTING_STARTED.md#devices).
 
 Switch between **简体中文** and **English** on the sign-in page or in the desktop sidebar. Your browser remembers the choice.
@@ -71,7 +71,7 @@ Once the first public desktop release is available, run the command for your pla
 
 ### Docker Compose
 
-With Docker Compose and Linux containers, run these commands from the repository root on a **fresh installation**. The first build downloads dependencies. The second command prints private credentials. Use a private terminal, save the credentials securely and never paste them into a chat or issue.
+If you need the source, [download the ZIP](https://github.com/gyf2026/MemoBaton/archive/refs/heads/main.zip) and extract it. With Docker Compose and Linux containers, run these commands from the repository root on a **fresh installation**. The first build downloads dependencies. The second command prints private credentials. Use a private terminal, save the credentials securely and never paste them into a chat or issue.
 
 ```sh
 docker compose -f rust/docker-compose.yml build

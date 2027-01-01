@@ -160,8 +160,8 @@ fn oauth_principal(s: &AppState, id: i64) -> Option<Principal> {
     let p = s.store.principal_by_id(id).ok()??;
     if p.all_projects()
         || p.scopes.iter().any(|scope| {
-            matches!(scope.as_str(), "all_projects" | "recording:upload")
-                || scope.starts_with("transcript:")
+            matches!(scope.as_str(), "all_projects" | "recording:upload" | "audio:upload")
+                || (scope.starts_with("transcript:") && scope != "transcript:read")
         })
     {
         return None;

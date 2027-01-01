@@ -35,6 +35,7 @@ async function main() {
         listTokens: async () => ({tokens:structuredClone(tokens),oauth_labels}),
         listProjects: async () => ({items:[]}),
         getAgentPolicy: async () => null,
+        getProfile: async () => ({synthesized:null, facts:[]}),
         deleteOAuthClient: async id => { writes.push(id); return {ok:true, revoked:true}; },
         revokeToken: async name => { writes.push(name); return {ok:true}; },
         invalidateTargetCache: () => {},
@@ -50,7 +51,7 @@ async function main() {
       };
       const addresses = [issuer+'/mcp',issuer+'/prefix/mcp'];
       const s = {
-        mobile: window.mobile, target:{id:"test"}, viewId:1, client, addresses, probes:new Map(), tailscale:{}, label:'Hub',
+        mobile: window.mobile, target:{id:"test",mode:window.mobile?"remote":"local"}, viewId:1, client, addresses, probes:new Map(), tailscale:{}, label:'Hub',
         network: async () => ({external_access:true,advertised_urls:addresses}),
       };
       function Fixture(){
@@ -119,7 +120,7 @@ async function main() {
       await manual.click();
       await panel.getByText("manual-client").waitFor();
       assert.equal(await panel.getByText("dynamic-client").count(),0);
-      assert.deepEqual(await grants.locator("option").allTextContents().then(a=>a.slice(1)),["Agent 2 (#2)"]);
+      assert.deepEqual(await grants.locator("option").allTextContents().then(a=>a.slice(1)),["Agent 2 (#2)", "transcript:read (#6)"]);
       const secret = panel.locator(".secret-box");
       const callback = panel.locator("input[type=url]");
       await callback.fill("http://client.example.org/callback");
@@ -192,8 +193,9 @@ async function checkConsent(browser) {
     nodePaths: [require("node:path").resolve("node_modules")],
     alias: { "@memobaton/shared": require("node:path").resolve("../shared/src/index.ts") },
   });
-  const unsafe = ["device:management","all_projects","recording:upload","transcript:read","transcript:write","transcript:future"];
-  for (const scenario of [...unsafe,"new","saved","manual","loopback","mismatch","expired","wrong-return"]) {
+  const defaults = ["project:read","project:write","commitments:read","commitments:write"];
+  const unsafe = ["device:management","all_projects","recording:upload","audio:upload","transcript:write","transcript:future"];
+  for (const scenario of [...unsafe,"new","transcript","saved","manual","loopback","mismatch","expired","wrong-return"]) {
     const linked = unsafe.includes(scenario) || scenario === "manual" || scenario === "loopback";
     const issuer = scenario === "loopback" ? "http://127.0.0.1:3000" : "https://hub.example.org";
     const callback = linked ? "http://127.0.0.1:4567/cb" : "https://client.example.org/callback";
@@ -207,7 +209,7 @@ async function checkConsent(browser) {
       localStorage.setItem("memobaton-admin-token:"+location.origin,"fixture");
     });
     const writes = [], unexpected = [];
-    const action = saved && !linked ? "deny" : "approve";
+    const action = saved && !linked && scenario !== "transcript" ? "deny" : "approve";
     const result = callback + (action === "deny" ? "?error=access_denied&state=a%2Bb" : "?code=mock&state=a%2Bb");
     await page.route("**/*", async route => {
       const req = route.request(), url = new URL(req.url());
@@ -227,8 +229,9 @@ async function checkConsent(browser) {
           client_id:"mock",client_name:"unverified",redirect_uri:callback,
           issuer:scenario === "mismatch" ? "https://other.example.org" : issuer,
           expires_in:scenario === "expired" ? 0 : 120,
+          allowed_sources:scenario === "transcript" ? ["desk"] : null,
           linked_grant:linked ? {token_id:27,allowed_sources:["only-source"]} : undefined,
-          scopes:unsafe.includes(scenario) ? ["memory:read",scenario] : linked ? ["memory:read"] : ["memory:read","memory:report","memory:cross_source","commitments:read","commitments:write","agent:shared",...(saved ? ["project:one"] : [])],
+          scopes:unsafe.includes(scenario) ? ["memory:read",scenario] : linked ? ["memory:read","transcript:read"] : defaults,
         });
         writes.push([req.method(),req.headers()["x-memobaton-admin"],req.postDataJSON()]);
         return json({redirect_uri:scenario === "wrong-return" ? "https://other.example.org/callback" : result});
@@ -250,19 +253,31 @@ async function checkConsent(browser) {
       assert.equal(await page.locator("button").count(),0);
     } else {
       await page.getByText(new URL(callback).host,{exact:true}).waitFor();
-      assert.equal(await page.locator("input").count(),0);
+      assert.equal(await page.locator("input:not([type=checkbox])").count(),0);
       assert.equal(await page.locator("button").count(),2);
       if (linked) {
-        assert.match(await page.locator("body").innerText(),/#27[\s\S]*memory:read[\s\S]*only-source/);
+        assert.match(await page.locator("body").innerText(),/#27[\s\S]*memory:read[\s\S]*transcript:read[\s\S]*only-source/);
         assert.doesNotMatch(await page.locator("body").innerText(),/上报与查询/);
-      } else assert.match(await page.locator("body").innerText(),saved ? /1 个项目.*跨来源.*上报对话.*待办|1 current project.*across sources.*Submit.*tasks/ : /仅非项目数据.*跨来源.*上报对话.*待办/);
+      } else {
+        const rows = page.locator(".perm-matrix-row");
+        assert.equal(await rows.count(),4);
+        for (let i=0;i<4;i++) assert.equal(await rows.nth(i).locator("input:checked").count(),i<2 ? 2 : 0);
+        assert.equal(await page.locator(".perm-matrix-extras input:checked").count(),0);
+        const transcript = page.getByRole("checkbox", {name:/transcript:read/});
+        assert(!(await transcript.isChecked()));
+        if (scenario === "transcript") {
+          await page.getByText(/来源.*desk/).waitFor();
+          await transcript.check();
+        }
+      }
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
       if (!saved) assert.equal(await page.evaluate(()=>localStorage.getItem("memobaton-admin-token:"+location.origin)),null);
       assert.deepEqual(writes,[]);
       await page.getByRole("button",{name:scenario === "saved" ? "Deny" : action === "deny"?"拒绝":"允许"}).click();
       if (scenario === "wrong-return") await page.getByRole("alert").waitFor();
       else await page.waitForURL(result);
-      assert.deepEqual(writes,[["POST","1",{action}]]);
+      const scopes = scenario === "transcript" ? [...defaults, "transcript:read"] : defaults;
+      assert.deepEqual(writes,[["POST","1",!linked && action === "approve" ? {action,scopes} : {action}]]);
     }
     assert.deepEqual(unexpected,[]);
     await page.close();

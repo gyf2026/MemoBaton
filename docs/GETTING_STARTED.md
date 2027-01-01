@@ -2,7 +2,7 @@
 
 [Documentation](README.md) · [安装与部署](#安装与部署) · [Connect assistants](AGENTS_GUIDE.md)
 
-**New to MemoBaton?** Start with one device. An [ARM64 Android phone](../android/README.md) can host a hub on its own. On Mac or Windows, use the [desktop installer](#desktop-app). Once the hub is running, [connect an assistant](AGENTS_GUIDE.md#grant-access) and ask it to save a decision. You can [pair another device](#devices) later. No extra language model is needed for basic handoffs.
+**New to MemoBaton?** Start with one device. An [ARM64 Android phone](../android/README.md) can host a hub on its own. On Mac or Windows, use the [desktop installer](#desktop-app). Before the first release, [Docker](#docker-compose) or a [source build](#standalone-server) works without a desktop package. Once the hub is running, [connect an assistant](AGENTS_GUIDE.md#grant-access) and ask it to save a decision. You can [pair another device](#devices) later. No extra language model is needed for basic handoffs.
 
 Choose one installation method. You need one hub, even if several assistants or devices use it. Only the source build and Docker commands require the repository root. Pick an unused port. The default is `8766` and the installers reserve `8765`.
 
@@ -110,7 +110,7 @@ Check the restored data before switching the live deployment. [Recovery details]
 
 [中文文档](README.md#中文文档) · [接入助手](AGENTS_GUIDE.md#接入助手)
 
-**第一次使用？** 选一台设备就够了。一部 [ARM64 安卓手机](../android/README.md)就能运行中心，Mac 和 Windows 可以使用[桌面安装脚本](#桌面版安装)。启动后先[接入助手](AGENTS_GUIDE.md#接入助手)，请它保存一条决定，再到中心核对。需要跨端使用时再[配对其他设备](#手机和其他设备)。基础接续无需额外配置大模型。
+**第一次使用？** 选一台设备就够了。一部 [ARM64 安卓手机](../android/README.md)就能运行中心，Mac 和 Windows 可以使用[桌面安装脚本](#桌面版安装)。首版发布前可用 [Docker 或源码构建](#其他部署方式)。启动后先[接入助手](AGENTS_GUIDE.md#接入助手)，请它保存一条决定，再到中心核对。需要跨端使用时再[配对其他设备](#手机和其他设备)。基础接续无需额外配置大模型。
 
 在一台可信设备上选择一种安装方式。只有源码构建和 Docker 部署需要从仓库根目录运行。默认使用 `8766`，安装脚本保留 `8765`。如要更换端口，Docker 部署设置 `MEMOBATON_PORT`，独立服务安装时使用 `--port` 或 `-Port`。
 

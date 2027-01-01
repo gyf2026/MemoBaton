@@ -130,11 +130,15 @@ module.exports = async function speech(page, { p, owner, recorder, dbPath }, nav
     } finally {
       db.close();
     }
+    await nav("today");
     await nav("audio");
     const dialog = page.getByRole("dialog");
     const open = async (id) => {
+      const group = page.locator(".unorganizedToggle");
+      await group.waitFor();
+      if (await group.getAttribute("aria-expanded") === "false") await group.click();
       await page
-        .locator(".event .line")
+        .locator(".unorganizedItems .event .line")
         .filter({ hasText: "测试转写" + id })
         .click();
       await dialog.getByText("说话人区分失败", { exact: true }).waitFor();
@@ -161,7 +165,7 @@ module.exports = async function speech(page, { p, owner, recorder, dbPath }, nav
     await dialog.getByLabel("确认本段说话人").fill("我");
     await dialog.getByLabel("校对转写").fill("已校对片段");
     await dialog.getByRole("button", { name: "保存", exact: true }).click();
-    await page.locator(".event .line").filter({ hasText: "已校对片段" }).waitFor();
+    await page.locator(".unorganizedItems .event .line").filter({ hasText: "已校对片段" }).waitFor();
     const corrected = (await read("/segments?audio_id=101")).items[0];
     assert.equal(corrected.text, "已校对片段");
     assert.equal(corrected.speaker_label, "我");
@@ -172,11 +176,20 @@ module.exports = async function speech(page, { p, owner, recorder, dbPath }, nav
     // It cannot measure natural-language extraction quality.
     const calls = [];
     const systems = [];
+    const polishing = [];
     const model = require("node:http").createServer(async (req, res) => {
       let raw = "";
       for await (const part of req) raw += part;
-      systems.push(JSON.parse(raw).messages[0].content);
-      const user = JSON.parse(raw).messages.at(-1).content;
+      const messages = JSON.parse(raw).messages;
+      const user = messages.at(-1).content;
+      if (user.includes("待校对转写：")) {
+        polishing.push(user);
+        const content = JSON.stringify({ paragraphs: [{ start_line: 1, end_line: 1, text: "测试转写102" }], skipped_lines: [] });
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify({ choices: [{ message: { content } }] }));
+        return;
+      }
+      systems.push(messages[0].content);
       calls.push(user);
       const mine = user.indexOf("已校对片段") < user.indexOf("测试转写102") ? 1 : 2;
       const content = JSON.stringify({
@@ -222,6 +235,9 @@ module.exports = async function speech(page, { p, owner, recorder, dbPath }, nav
       });
       assert.equal((await read("/admin/organize")).enabled, false);
       assert.equal((await post("organize", {})).created_memories, 1);
+      assert.equal(polishing.length, 1);
+      assert.match(polishing[0], /测试转写102/);
+      assert.doesNotMatch(polishing[0], /已校对片段/);
       assert.equal(calls.length, 1);
       assert(systems[0].includes(require("../../../rust/crates/memobaton-core/src/memory_rules.json").local_voice));
       assert(calls[0].includes("人工校对") && calls[0].includes("test-speech"));
@@ -229,7 +245,7 @@ module.exports = async function speech(page, { p, owner, recorder, dbPath }, nav
       assert.deepEqual(scene.details.my_todos, ["参加联调"]);
       assert.deepEqual(scene.details.their_commitments, ["建仓库"]);
       assert.equal((await read("/memories?audio_id=999")).items.length, 0);
-      await page.locator(".event .line").filter({ hasText: "已校对片段" }).click();
+      await page.locator(".unorganizedItems .event .line").filter({ hasText: "已校对片段" }).click();
       await dialog.getByText("分工已确认").waitFor();
       await dialog.getByText("查看原文",{exact:true}).click();
       await dialog.getByText("测试转写101",{exact:true}).waitFor();
@@ -250,7 +266,7 @@ module.exports = async function speech(page, { p, owner, recorder, dbPath }, nav
       assert.equal(after.suggestions.length,0);
       assert.equal(after.items.filter(t=>t.title==="参加联调").length,1);
       await nav("audio");
-      await page.locator(".event .line").filter({hasText:"已校对片段"}).click();
+      await page.locator(".event .line").filter({hasText: /联调分工|复核完成/}).click();
       await dialog.getByText("复核完成").waitFor();
       await dialog.getByText("编辑摘要").click();
       await dialog.getByLabel("摘要正文").fill("手动确认完成");
@@ -259,7 +275,10 @@ module.exports = async function speech(page, { p, owner, recorder, dbPath }, nav
       await post("organize", { rebuild_voice: true });
       assert.equal(calls.length, 2);
       assert.equal((await read("/memories?audio_id=102")).items[0].text, "手动确认完成");
-      await dialog.getByRole("button", { name: "关闭" }).click();
+      // The refreshed timeline can dismiss the detail panel after saving.
+      if (await dialog.isVisible()) await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      await page.locator(".event .line").filter({ hasText: "手动确认完成" }).waitFor();
     } finally {
       await post("llm/disable", {});
       model.close();

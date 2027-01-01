@@ -11,7 +11,7 @@ on:
         required: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   release-meta:
@@ -381,6 +381,8 @@ jobs:
           compression-level: 0
 
   publish:
+    permissions:
+      contents: write
     needs: [release-meta, rust-server, rust-desktop, android-pure-rust]
     runs-on: ubuntu-latest
     steps:

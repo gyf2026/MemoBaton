@@ -27,11 +27,12 @@ module.exports = async function checkAccess(page, base) {
   await button("Codex").click();
   await button("共享待办").click();
   assert.equal(await dialog.locator(".scope-editor details").count(), 0);
-  await button("管理").click();
-  await dialog.getByText(/管理非项目数据/).waitFor();
+  assert.equal(await button("管理").count(), 0);
+  await button("项目协作（推荐）").click();
+  await dialog.getByText(/可读写全部项目与非项目/).waitFor();
   await button("返回选择客户端").click();
   await button("仅支持 Skill 的 Agent").click();
-  assert.equal(await button("上报与查询").getAttribute("aria-pressed"), "true");
+  assert.equal(await button("项目协作（推荐）").getAttribute("aria-pressed"), "true");
   await dialog.getByPlaceholder("授权名称").fill("test-access");
   await button("生成配置预览").click();
   await dialog
@@ -39,7 +40,7 @@ module.exports = async function checkAccess(page, base) {
     .getByText(/<MEMOBATON_TOKEN>/)
     .first()
     .waitFor();
-  for (const label of ["管理", "仅上报", "共享待办", "仅查询", "上报与查询"]) {
+  for (const label of ["仅上报", "共享待办", "仅查询", "项目协作（推荐）"]) {
     await button(label).click();
     assert((await dialog.locator(".preview-box").textContent()).includes("3. " + label));
   }
@@ -62,9 +63,12 @@ module.exports = async function checkAccess(page, base) {
   await page.locator('main .top [title="Agent 管理"]').click();
   await client.getByText(/等待连接/).waitFor();
   const permissions = await (await request(token)).json();
-  assert.equal(permissions.non_project_visibility, "cross_source");
+  assert.equal(permissions.non_project_visibility, "category_all");
   assert(permissions.allowed_tools.includes("report"));
-  assert(permissions.projects.includes("album"));
+  assert.deepEqual(permissions.categories.project, { read: true, write: true });
+  assert.deepEqual(permissions.categories.commitments, { read: true, write: true });
+  assert.equal(permissions.categories.activity.read, false);
+  assert.equal(permissions.categories.profile.read, false);
   await button("刷新", page.locator(".agentManager")).click();
   await client
     .getByText(/最近连接/)

@@ -91,9 +91,9 @@ class DynamicOAuth(unittest.TestCase):
         paths = ["/api/projects", "/api/todos", "/api/memories"]
         self.assertEqual(request(switch, owner, None), {"enabled": True})
         reader = request("/api/admin/tokens", owner, dict(
-            name="reader", scopes=["memory:read", "commitments:read"]))["token"]
+            name="reader", scopes=["project:read", "commitments:read", "activity:read", "profile:read"]))["token"]
         admin = request("/api/admin/tokens", owner, dict(
-            name="manager", scopes=[], agent_usage="admin", client="desktop-console"))["token"]
+            name="manager", scopes=[], agent_usage="full", client="desktop-console"))["token"]
         for token in (admin, hub.a, reader):
             hub.request_method("POST", switch, token, {"enabled": False}, 403, {"X-MemoBaton-Admin": "1"})
         self.http("POST", switch, 403, {"enabled": False}, owner)
@@ -119,8 +119,8 @@ class DynamicOAuth(unittest.TestCase):
                 purpose=purpose, management=purpose == "mobile_client", base_url=self.base))
             device = request("/api/pair/claim", None, dict(device_name=purpose, secret=link["secret"],
                              expected_instance_id=link["instance_id"], expected_purpose=purpose))["token"]
-            self.assertIn("transcript:write", request(context, device, {})["scopes"])
             if purpose == "device_record":
+                self.assertIn("transcript:write", request(context, device, {})["scopes"])
                 conn = http.client.HTTPConnection("127.0.0.1", hub.port, timeout=5)
                 try:
                     conn.request("POST", "/api/recordings?client=phone", bytes(32000), {
@@ -131,10 +131,9 @@ class DynamicOAuth(unittest.TestCase):
                 finally:
                     conn.close()
             if purpose == "mobile_client":
-                self.assertIn("device:management", request(context, device, {})["scopes"])
+                self.assertEqual(["owner"], request(context, device, {})["scopes"])
                 for path in paths:
                     request(path, device, None)
-                self.assertIn("owner", request(context, device, {})["scopes"])
                 hub.request_method("POST", switch, device, {"enabled": False}, 200, {"X-MemoBaton-Admin": "1"})
         for token in (admin, hub.a, reader):
             request(context, token, {}, 401)
@@ -271,6 +270,92 @@ class DynamicOAuth(unittest.TestCase):
             registered = self.hub.request("/api/admin/oauth/clients?web_consent=" + flag, self.owner, data)
             self.assertEqual("approval_secret" in registered, flag == "false")
 
+    def test_transcript_consent_and_source_filters(self):
+        # Exercise the actual OAuth -> MCP path with two synthetic sources.
+        with sqlite3.connect(Path(self.hub.cli[2]) / "memobaton.sqlite3") as db:
+            for source in ("desk", "phone"):
+                sid = db.execute("INSERT INTO sources(name,kind) VALUES(?, 'file')", (source,)).lastrowid
+                db.execute("INSERT INTO segments(source_id,started_at,ended_at,text) VALUES(?,?,?,?)",
+                           (sid, "2026-01-01T00:00:00Z", "2026-01-01T00:00:01Z", "meeting " + source))
+
+        def exchange(cid, path, **options):
+            redirect = self.decide(path, **options)["redirect_uri"]
+            code = url.parse_qs(url.urlsplit(redirect).query)["code"][0]
+            return self.http("POST", "/oauth/token", data=dict(client_id=cid, code=code,
+                             code_verifier=self.verifier, grant_type="authorization_code",
+                             redirect_uri=self.redirects[-1]), form=True)["access_token"]
+
+        def rpc(access, name=None, args=None, status=200):
+            req = dict(jsonrpc="2.0", id=1, method="tools/list")
+            if name:
+                req.update(method="tools/call", params=dict(name=name, arguments=args or {}))
+            return self.http("POST", "/mcp", status, req, access)
+
+        def tools(access):
+            return {t["name"] for t in rpc(access)["result"]["tools"]}
+
+        def texts(access, name="get_transcripts", **args):
+            rows = rpc(access, name, args)["result"]["structuredContent"]["items"]
+            return {r["text"] for r in rows}
+
+        client = self.register(token_endpoint_auth_method="none")
+        cid = client["client_id"]
+        path = self.begin(client)
+        defaults = self.http("GET", path, token=self.owner)["scopes"]
+        self.assertNotIn("transcript:read", defaults)
+        first = exchange(cid, path)
+        self.assertNotIn("get_transcripts", tools(first))
+        denied = rpc(first, "get_transcripts")
+        self.assertTrue("error" in denied or denied["result"].get("isError"))
+        token = next(t for t in self.tokens() if t["client"] == "oauth")
+        path = self.begin(client)
+        self.http("GET", path, token=self.owner)
+        self.decide(path, status=400, scopes=["transcript:write"])
+        enabled = exchange(cid, path, scopes=defaults + ["transcript:read"])
+        rpc(first, status=401)
+        self.assertTrue({"get_transcripts", "search_transcript", "get_handoff"} <= tools(enabled))
+        self.assertEqual(texts(enabled), {"meeting desk", "meeting phone"})
+        self.http("GET", "/api/segments/1/audio", 401, token=enabled)
+
+        # Keep the same identity and its source filter when editing category access.
+        path = self.begin(client)
+        self.http("GET", path, token=self.owner)
+        self.hub.request_method("PATCH", "/api/admin/tokens/" + str(token["id"]),
+                                self.owner, {"allowed_sources": ["desk"]})
+        self.decide(path, status=400, scopes=defaults)
+        rpc(enabled, status=401)
+        self.decide(path, action="deny")
+        path = self.begin(client)
+        preview = self.http("GET", path, token=self.owner)
+        self.assertEqual(preview["allowed_sources"], ["desk"])
+        self.assertIn("transcript:read", preview["scopes"])
+        restricted = exchange(cid, path, scopes=["transcript:read"])
+        self.assertEqual(texts(restricted, "search_transcript", query="meeting"), {"meeting desk"})
+        self.assertEqual(texts(restricted, source="phone"), set())
+        self.assertNotIn("get_handoff", tools(restricted))
+        path = self.begin(client)
+        self.http("GET", path, token=self.owner)
+        reduced = exchange(cid, path, scopes=defaults)
+        rpc(restricted, status=401)
+        self.assertNotIn("get_transcripts", tools(reduced))
+
+        # A manual registration inherits the selected identity, including sources.
+        self.hub.request("/api/admin/tokens", self.owner, dict(name="voice", scopes=["transcript:read"],
+                                                              sources=["phone"]))
+        tid = next(t["id"] for t in self.tokens() if t["name"] == "voice")
+        endpoint = "/api/admin/oauth/clients"
+        manual = self.hub.request(endpoint + "?web_consent=true", self.owner,
+                                  dict(token_id=tid, issuer=self.base, redirect_uri=self.redirects[-1]))
+        query = dict(client_id=manual["client_id"], redirect_uri=self.redirects[-1], state="manual",
+                     resource=self.base + "/mcp", response_type="code", code_challenge_method="S256",
+                     code_challenge=base64.urlsafe_b64encode(hashlib.sha256(self.verifier.encode()).digest()).decode().rstrip("="))
+        path = "/api/admin/oauth/consent/" + self.http("GET", "/oauth/authorize?" + url.urlencode(query), 303).split("#")[1]
+        self.assertEqual(self.http("GET", path, token=self.owner)["linked_grant"]["allowed_sources"], ["phone"])
+        linked = exchange(manual["client_id"], path)
+        self.assertEqual(texts(linked), {"meeting phone"})
+        self.hub.request_method("DELETE", endpoint + "/" + manual["client_id"], self.owner)
+        rpc(linked, status=401)
+
     def test_sensitive_manual_registration_rejected_before_writes(self):
         endpoint = "/api/admin/oauth/clients"
         # The management marker cannot be supplied directly, even by an owner.
@@ -281,16 +366,19 @@ class DynamicOAuth(unittest.TestCase):
         paired = self.hub.request("/api/pair/claim", None, dict(device_name="fixture", secret=link["secret"],
                                   expected_instance_id=link["instance_id"], expected_purpose="mobile_client"))
         permissions = self.hub.call("http", paired["token"], "get_my_permissions")
-        self.assertIn("device:management", permissions["scopes"])
+        self.assertEqual(["owner"], permissions["scopes"])
         device_id = next(t["id"] for t in self.tokens() if t["name"] == paired["token_name"])
         for web in ("true", "false"):
             self.hub.request(endpoint + "?web_consent=" + web, self.owner,
                              dict(token_id=device_id, issuer=self.base, redirect_uri=self.redirects[0]), 400)
-        for i, scope in enumerate(["transcript:read", "transcript:write", "transcript:future",
+        for i, scope in enumerate(["audio:upload", "transcript:write", "transcript:future",
                                    "recording:upload", "all_projects", "owner", "admin"]):
             for mixed in (False, True):
                 name = f"sensitive-{i}-{mixed}"
                 scopes = ["memory:read", scope] if mixed else [scope]
+                if scope == "admin":
+                    self.hub.request("/api/admin/tokens", self.owner, {"name": name, "scopes": scopes}, 400)
+                    continue
                 self.hub.request("/api/admin/tokens", self.owner, {"name": name, "scopes": scopes})
                 tid = next(t["id"] for t in self.tokens() if t["name"] == name)
                 data = dict(token_id=tid, issuer=self.base, redirect_uri=self.redirects[0])
@@ -321,7 +409,7 @@ class DynamicOAuth(unittest.TestCase):
         path = "/api/admin/oauth/consent/" + self.http("GET", auth, 303).split("#")[1]
         self.http("GET", path, token=self.owner)
         pending = self.hub.request(endpoint, self.owner, {k: v for k, v in data.items() if k != "client_id"})
-        scopes = agent["scopes"] + ["transcript:read"]
+        scopes = agent["scopes"] + ["transcript:write"]
         self.hub.request_method("PATCH", "/api/admin/tokens/" + str(agent["id"]), self.owner, {"scopes": scopes})
         self.decide(path, status=400)
         pending_auth = "/oauth/authorize?" + url.urlencode(dict(query, client_id=pending["client_id"]))
@@ -403,13 +491,13 @@ class DynamicOAuth(unittest.TestCase):
         endpoint = "/api/admin/oauth/clients"
         self.hub.request("/api/projects", self.owner, {"id": "initial", "display_name": "initial"})
         grants = {}
-        for usage in ["both", "read", "upload", "todos", "admin"]:
+        self.hub.request("/api/admin/tokens", self.owner, {"name": "admin", "agent_usage": "admin", "scopes": []}, 400)
+        for usage in ["both", "read", "upload", "todos", "full"]:
             self.hub.request("/api/admin/tokens", self.owner, {"name": usage, "agent_usage": usage, "scopes": []})
             t = next(t for t in self.tokens() if t["name"] == usage)
             data = dict(token_id=t["id"], redirect_uri=self.redirects[0], issuer=self.base)
-            reg = self.hub.request(endpoint + "?web_consent=true", self.owner, data, 400 if usage == "admin" else 200)
-            if usage != "admin":
-                grants[usage] = (t, reg["client_id"])
+            reg = self.hub.request(endpoint + "?web_consent=true", self.owner, data, 200)
+            grants[usage] = (t, reg["client_id"])
         self.hub.request("/api/projects", self.owner, {"id": "future", "display_name": "future"})
         self.hub.stop(self.hub.server)
         self.hub.start_on_current_port()
@@ -421,7 +509,8 @@ class DynamicOAuth(unittest.TestCase):
             path = "/api/admin/oauth/consent/" + self.http("GET", auth, 303).split("#")[1]
             scopes = self.http("GET", path, token=self.owner)["scopes"]
             self.assertEqual(scopes, t["scopes"])
-            self.assertIn("project:initial", scopes)
+            self.assertEqual("project:read" in scopes, usage in ("both", "read", "full"))
+            self.assertNotIn("project:initial", scopes)
             self.assertNotIn("project:future", scopes)
             if usage == "read":
                 self.hub.request_method("PATCH", "/api/admin/tokens/" + str(t["id"]), self.owner,
@@ -636,7 +725,7 @@ class DynamicOAuth(unittest.TestCase):
                 preview = self.http("GET", path, token=self.owner)
                 self.assertEqual(preview["redirect_uri"], self.redirects[-1])
                 self.assertNotIn("client_secret", preview)
-                self.assertIn("memory:report", preview["scopes"])
+                self.assertCountEqual(preview["scopes"], ["project:read", "project:write", "commitments:read", "commitments:write"])
                 self.assertNotIn("admin", preview["scopes"])
                 result = self.decide(path)
                 self.assertEqual(set(result), {"redirect_uri"})

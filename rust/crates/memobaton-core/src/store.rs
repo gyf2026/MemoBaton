@@ -4885,7 +4885,8 @@ pub(crate) fn revoke_identity(tx: &rusqlite::Transaction<'_>, id: i64) -> rusqli
 
 // Read the grant and its source restrictions in a single snapshot, including
 // when another process is changing or revoking the underlying token.
-pub(crate) fn principal_snapshot(conn: &Connection, id: i64) -> Result<Option<Principal>, StoreError> {
+/// Read a live identity inside the caller's transaction, including source restrictions.
+pub fn principal_snapshot(conn: &Connection, id: i64) -> Result<Option<Principal>, StoreError> {
     let row = conn.query_row(
         "SELECT t.name, t.scopes, t.client, kv.value, t.via FROM tokens t
          LEFT JOIN app_kv kv ON kv.key = ? || t.name

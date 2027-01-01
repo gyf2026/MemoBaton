@@ -45,8 +45,8 @@
 
 ## 快速开始
 
-1. **选一台设备。** 一部 [ARM64 安卓手机](android/README.md)就能独立运行中心。也可以用下方命令安装桌面版，或用 Docker 部署。
-2. **接入助手。** 点击「接入 Agent」，核对权限并生成配置，按提示在客户端应用。试着[保存并接续一条决定](docs/AGENTS_GUIDE.md#第一次接续)。
+1. **选一台设备。** [ARM64 安卓手机](android/README.md)就能独立运行中心。Mac 或 Windows 可用下方桌面安装命令。首版发布前，可直接使用 [Docker Compose](#docker-compose) 或[从源码构建](docs/GETTING_STARTED.md#其他部署方式)。
+2. **按需接入助手。** 支持 OAuth 动态注册的客户端只需填入中心的 HTTPS MCP 地址，在浏览器确认权限。其他客户端从「接入 Agent」生成配置。[试着保存并接续一条决定](docs/AGENTS_GUIDE.md#第一次接续)。
 3. **按需添加设备。** 确认新设备能访问中心后，在「已连接设备」生成一次性链接。用安卓手机扫码，或在可信设备上粘贴链接完成[配对](docs/GETTING_STARTED.md#手机和其他设备)。
 
 登录页或桌面侧栏可切换 **English** 和 **简体中文**，浏览器会记住你的选择。
@@ -71,7 +71,7 @@
 
 ### Docker Compose
 
-已安装 Docker Compose 并使用 Linux 容器时，在仓库根目录运行以下命令。适用于**全新安装**。首次构建会下载依赖。第二条命令会显示私密凭据，请在私人终端中执行，妥善保存，避免粘贴到对话或公开问题中。
+没有源码时，可[下载 ZIP](https://github.com/gyf2026/MemoBaton/archive/refs/heads/main.zip) 并解压。**全新安装**时，在源码根目录运行以下命令，需要 Docker Compose 和 Linux 容器。首次构建会下载依赖。第二条命令会显示私密凭据，请在私人终端中执行，妥善保存，避免粘贴到对话或公开问题中。
 
 ```sh
 docker compose -f rust/docker-compose.yml build

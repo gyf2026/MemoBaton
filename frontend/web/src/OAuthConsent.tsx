@@ -20,6 +20,8 @@ export function OAuthConsent({ s, handle }: { s: Session; handle: string }) {
   const data = consent.data;
   const effectiveScopes = selectedScopes ?? data?.scopes ?? [];
 
+  const sources = data?.linked_grant ? data.linked_grant.allowed_sources : data?.allowed_sources;
+
   function decide(choice: "approve" | "deny") {
     if (!data || submitted) return;
     if (choice === "approve" && !data.linked_grant && !effectiveScopes.length) return;
@@ -65,6 +67,9 @@ export function OAuthConsent({ s, handle }: { s: Session; handle: string }) {
         </p>
         <CategoryMatrix scopes={effectiveScopes} onChange={setSelectedScopes} disabled={submitted} />
       </>}
+      {sources !== undefined && <p>{ui("来源", "Sources")} · {sources === null
+        ? ui("全部来源", "All sources")
+        : sources.join(", ") || ui("无来源", "No sources")}</p>}
     </div>
     <small>{ui("中心", "Hub")} · {data.issuer}</small>
     <div className="consentActions">

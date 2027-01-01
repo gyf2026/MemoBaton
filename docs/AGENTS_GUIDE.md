@@ -2,9 +2,13 @@
 
 [Documentation](README.md) · [接入助手](#接入助手) · [Install a hub](GETTING_STARTED.md)
 
-Begin with a working hub and two clients that support MCP or authenticated HTTP. Each connection has its own identity. Keep the owner token for managing the hub.
+Start with a running hub. A second assistant is optional for the handoff example. Each connection has its own identity. Keep the owner token for managing the hub.
 
 ## Grant access
+
+**OAuth with dynamic registration** · Enter the hub’s HTTPS MCP URL in the client, for example `https://hub.example.org/mcp`. Review permissions in your browser and approve. You can skip the manual setup below. To let the assistant read transcript text, select **Include transcript text** on that same screen. This permission is off by default and independent of activity summaries. It enables `get_transcripts` and `search_transcript` for permitted sources and keeps audio private. Reconnect to change permissions for the same client.
+
+**Manual setup** · Use these steps for clients that need a generated configuration.
 
 1. Sign in to the hub. If access is off, open **Manage agents → Allow agent access** (「Agent 管理 → 允许 Agent 接入」). Select **Connect agent** (「接入 Agent」).
 2. Choose a client or protocol and an endpoint reachable from the client. `http://127.0.0.1:8766/mcp` works only when the client runs on the hub computer or can reach that local port.
@@ -76,6 +80,10 @@ memobaton-server connect --url http://127.0.0.1:8766/mcp --client skill_http --t
 ## 接入助手
 
 [安装与部署](GETTING_STARTED.md#安装与部署) · [隐私与授权](README.md#隐私与授权)
+
+**支持 OAuth 动态注册时**，在客户端填入中心的 HTTPS MCP 地址，例如 `https://hub.example.org/mcp`，在浏览器确认权限即可。可跳过下方手动配置。需要逐字转写时，在同一页勾选「包含转写文字」。此项默认关闭，可独立于活动摘要授权。开启后助手可用 `get_transcripts` 和 `search_transcript` 读取获准来源的转写，原音仍保密。重新连接时可直接调整权限。
+
+**需要手动配置时**，按以下步骤接入。
 
 1. 在中心登录。若入口关闭，到「Agent 管理」开启「允许 Agent 接入」，点击「接入 Agent」。
 2. 选择客户端和接入方式。助手运行在中心所在电脑上时，可使用 `http://127.0.0.1:8766/mcp`。另一台设备需使用它能访问的地址。

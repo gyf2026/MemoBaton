@@ -1437,6 +1437,7 @@ export interface RegisterOAuthClientResult {
 }
 
 export interface OAuthConsent {
+  allowed_sources?: string[] | null;
   linked_grant?: { token_id: number; allowed_sources: string[] | null };
   client_id: string;
   client_name: string;

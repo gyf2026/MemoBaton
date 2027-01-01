@@ -99,6 +99,7 @@ jobs:
           npm --prefix frontend/mobile ci
           npm --prefix frontend/mobile run build
       - name: Rust unit and integration tests
+        shell: bash
         working-directory: rust
         run: |
           cargo test --locked

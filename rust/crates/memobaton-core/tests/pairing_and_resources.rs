@@ -433,7 +433,8 @@ fn pairing_privilege_guards_cancel_expiry_and_concurrent_race() {
         PairingError::Expired
     );
 
-    // Concurrent race across 8 threads (each opening its own SQLite connection!).
+    // Prepare independent connections before spawning any waiters. If setup fails,
+    // the test must report the error instead of stranding peers at the barrier.
     let race = create_pairing_link(
         &store,
         CreatePairingRequest {
@@ -447,14 +448,13 @@ fn pairing_privilege_guards_cancel_expiry_and_concurrent_race() {
         },
     )
     .unwrap();
-    let barrier = Arc::new(Barrier::new(8));
+    let connections: Vec<_> = (0..8).map(|_| Store::open(&dir, false).unwrap()).collect();
+    let barrier = Arc::new(Barrier::new(connections.len()));
     let mut handles = Vec::new();
-    for i in 0..8 {
-        let d = dir.clone();
+    for (i, s) in connections.into_iter().enumerate() {
         let secret = race.secret.clone();
         let bar = Arc::clone(&barrier);
         handles.push(std::thread::spawn(move || {
-            let s = Store::open(&d, false).unwrap();
             bar.wait();
             claim_pairing_link(
                 &s,
@@ -477,6 +477,7 @@ fn pairing_privilege_guards_cancel_expiry_and_concurrent_race() {
     assert_eq!(already_claimed, 7);
     assert_eq!(store.counts().unwrap().tokens, 1, "zero orphan tokens");
 
+    drop(store);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

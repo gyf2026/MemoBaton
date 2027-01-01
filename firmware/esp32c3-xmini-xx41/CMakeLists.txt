@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+if(DEFINED ENV{MEMOPHIN_CODEC_COMPONENT})
+    list(APPEND EXTRA_COMPONENT_DIRS "$ENV{MEMOPHIN_CODEC_COMPONENT}")
+endif()
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+project(memophin-xx41 VERSION 0.1.0)

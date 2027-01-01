@@ -1,0 +1,386 @@
+name: release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.8.0; leave empty to dry-build without publishing)"
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  release-meta:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      sha: ${{ steps.meta.outputs.sha }}
+      publish: ${{ steps.meta.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [[ "$EVENT_NAME" == "push" ]]; then
+            tag="$REF_NAME"
+            publish=true
+          elif [[ -n "$INPUT_TAG" ]]; then
+            tag="$INPUT_TAG"
+            publish=true
+          else
+            tag="v0.0.0-manual-${GITHUB_SHA:0:8}"
+            publish=false
+          fi
+          if [[ "$publish" == "true" ]]; then
+            git check-ref-format "refs/tags/$tag"
+            [[ "$tag" == v* ]]
+            sha="$(git rev-parse --verify "refs/tags/$tag^{commit}")"
+          else
+            sha="$GITHUB_SHA"
+          fi
+          version="${tag#v}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+
+  frontend-assets:
+    needs: release-meta
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-meta.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Build official web and mobile frontends
+        run: |
+          npm --prefix frontend/web ci
+          npm --prefix frontend/web run typecheck
+          npm --prefix frontend/web test
+          npm --prefix frontend/web run build
+          npm --prefix frontend/mobile ci
+          npm --prefix frontend/mobile run typecheck
+          npm --prefix frontend/mobile test
+          npm --prefix frontend/mobile run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-web-dist
+          path: frontend/web/dist
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-mobile-dist
+          path: frontend/mobile/dist
+          if-no-files-found: error
+
+  rust-server:
+    needs: [release-meta, frontend-assets]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-latest, platform: linux, arch: x86_64, ext: "", archive: tar.gz }
+          - { runner: macos-15, platform: macos, arch: arm64, ext: "", archive: tar.gz }
+          - { runner: macos-15-intel, platform: macos, arch: x64, ext: "", archive: tar.gz }
+          - { runner: windows-latest, platform: windows, arch: x64, ext: ".exe", archive: zip }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-meta.outputs.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-web-dist
+          path: ${{ runner.temp }}/web-dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-mobile-dist
+          path: ${{ runner.temp }}/mobile-dist
+      - name: Build memobaton-server (release)
+        working-directory: rust
+        run: cargo build --release --locked --bin memobaton-server
+      - name: Stage raw server binary for desktop packaging
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/server-bin"
+          cp "rust/target/release/memobaton-server${{ matrix.ext }}" "$RUNNER_TEMP/server-bin/memobaton-server${{ matrix.ext }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: server-bin-${{ matrix.platform }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/server-bin/memobaton-server${{ matrix.ext }}
+          if-no-files-found: error
+      - name: Package server archive (Linux / macOS)
+        if: matrix.archive == 'tar.gz'
+        shell: bash
+        env:
+          TAG: ${{ needs.release-meta.outputs.tag }}
+          PLATFORM: ${{ matrix.platform }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          NAME="memobaton-server-${TAG}-${PLATFORM}-${ARCH}"
+          STAGE="$RUNNER_TEMP/stage/${NAME}"
+          mkdir -p "${STAGE}/web-dist" dist-release
+          cp "rust/target/release/memobaton-server" "${STAGE}/memobaton-server"
+          chmod 755 "${STAGE}/memobaton-server"
+          cp -R "${RUNNER_TEMP}/web-dist/." "${STAGE}/web-dist/"
+          cp -R "${RUNNER_TEMP}/mobile-dist" "${STAGE}/mobile-dist"
+          test -s "${STAGE}/mobile-dist/index.html"
+          test -s "${STAGE}/web-dist/index.html"
+          if [[ "$PLATFORM" == linux ]]; then
+            bash rust/scripts/stage-linux-runtime.sh "$STAGE" "$ARCH"
+            ldd "$STAGE/libsherpa-onnx-c-api.so" > "$RUNNER_TEMP/runtime-check"
+            if grep 'not found' "$RUNNER_TEMP/runtime-check"; then exit 1; fi
+          fi
+          cp -R skills "${STAGE}/skills"
+          cp rust/scripts/install-rust.sh rust/scripts/install-rust.ps1 "${STAGE}/"
+          chmod 755 "${STAGE}/install-rust.sh"
+          for doc in README.md README.zh-CN.md LICENSE NOTICE THIRD_PARTY.txt SECURITY.md CONTRIBUTING.md CHANGELOG.md; do
+            if [[ -f "$doc" ]]; then cp "$doc" "${STAGE}/"; fi
+          done
+          tar -czf "dist-release/${NAME}.tar.gz" -C "$RUNNER_TEMP/stage" "$NAME"
+      - name: Package server archive (Windows)
+        if: matrix.archive == 'zip'
+        shell: pwsh
+        env:
+          TAG: ${{ needs.release-meta.outputs.tag }}
+          PLATFORM: ${{ matrix.platform }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $Name = "memobaton-server-$env:TAG-$env:PLATFORM-$env:ARCH"
+          $Stage = Join-Path $env:RUNNER_TEMP "stage\$Name"
+          New-Item -ItemType Directory -Force -Path $Stage | Out-Null
+          New-Item -ItemType Directory -Force -Path "dist-release" | Out-Null
+          Copy-Item -Force "rust\target\release\memobaton-server.exe" (Join-Path $Stage "memobaton-server.exe")
+          foreach ($ui in 'web-dist', 'mobile-dist') {
+            $src = Join-Path $env:RUNNER_TEMP $ui
+            if (!(Test-Path -LiteralPath (Join-Path $src 'index.html'))) { throw "Missing $ui" }
+            Copy-Item -Recurse -Force -LiteralPath $src -Destination $Stage
+          }
+          Copy-Item -Recurse -Force "skills" (Join-Path $Stage "skills")
+          Copy-Item -Force "rust\scripts\install-rust.sh" (Join-Path $Stage "install-rust.sh")
+          Copy-Item -Force "rust\scripts\install-rust.ps1" (Join-Path $Stage "install-rust.ps1")
+          foreach ($doc in @("README.md", "README.zh-CN.md", "LICENSE", "NOTICE", "THIRD_PARTY.txt", "SECURITY.md", "CONTRIBUTING.md", "CHANGELOG.md")) {
+            if (Test-Path $doc) { Copy-Item -Force $doc $Stage }
+          }
+          Compress-Archive -Path $Stage -DestinationPath "dist-release\$Name.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-asset-server-${{ matrix.platform }}-${{ matrix.arch }}
+          path: dist-release/*
+          if-no-files-found: error
+          compression-level: 0
+
+  rust-desktop:
+    needs: [release-meta, frontend-assets, rust-server]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: macos-15, platform: macos, arch: arm64 }
+          - { runner: macos-15-intel, platform: macos, arch: x64 }
+          - { runner: windows-latest, platform: windows, arch: x64 }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-meta.outputs.sha }}
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/desktop
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-web-dist
+          path: ${{ runner.temp }}/web-dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-mobile-dist
+          path: frontend/mobile/dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: server-bin-${{ matrix.platform }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/server-bin
+      - name: Build memobaton-desktop (release)
+        working-directory: rust/desktop
+        run: cargo build --release --locked --bin memobaton-desktop
+      - name: Package macOS desktop bundle
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          VERSION: ${{ needs.release-meta.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+        run: |
+          set -euo pipefail
+          chmod +x "${RUNNER_TEMP}/server-bin/memobaton-server"
+          SIGN_ID="${MACOS_SIGN_IDENTITY:--}"
+          ./rust/desktop/scripts/package-macos.sh \
+            --skip-build \
+            --zip \
+            --arch "$ARCH" \
+            --version "$VERSION" \
+            --sign-identity "$SIGN_ID" \
+            --server-bin "${RUNNER_TEMP}/server-bin/memobaton-server" \
+            --desktop-bin "rust/desktop/target/release/memobaton-desktop" \
+            --web-dist "${RUNNER_TEMP}/web-dist" \
+            --out dist-desktop
+          (cd dist-desktop && shasum -a 256 -c SHA256SUMS)
+          mkdir -p dist-release
+          cp "dist-desktop/MemoBaton-macos-${ARCH}.zip" "dist-release/MemoBaton-macos-${VERSION}-${ARCH}.zip"
+      - name: Package Windows desktop bundle
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.release-meta.outputs.version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          ./rust/desktop/scripts/package-windows.ps1 `
+            -SkipBuild `
+            -Arch $env:ARCH `
+            -Version $env:VERSION `
+            -ServerBin (Join-Path $env:RUNNER_TEMP "server-bin\memobaton-server.exe") `
+            -DesktopBin "rust\desktop\target\release\memobaton-desktop.exe" `
+            -WebDist (Join-Path $env:RUNNER_TEMP "web-dist") `
+            -OutDir dist-desktop
+          New-Item -ItemType Directory -Force -Path "dist-release" | Out-Null
+          Copy-Item -Force "dist-desktop\MemoBaton-windows-$env:VERSION-$env:ARCH.zip" "dist-release\"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-asset-desktop-${{ matrix.platform }}-${{ matrix.arch }}
+          path: dist-release/*
+          if-no-files-found: error
+          compression-level: 0
+
+  android-pure-rust:
+    needs: [release-meta, frontend-assets]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-meta.outputs.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: Install Android NDK 27.2.12479018
+        run: sdkmanager "ndk;27.2.12479018" "platforms;android-36" "build-tools;36.0.0"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-web-dist
+          path: frontend/web/dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-mobile-dist
+          path: frontend/mobile/dist
+      - name: Build pureRust release APK
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+        run: bash android/scripts/build_android_apk.sh --flavor rustOnly --build-type release --skip-frontend
+      - name: Check APK contents and native build paths
+        run: python3 android/scripts/check_package.py android/app/build/outputs/memobaton-rustOnly-release.apk
+      - name: Optionally sign release APK when signing secrets are configured
+        id: sign
+        env:
+          VERSION: ${{ needs.release-meta.outputs.version }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          SRC_APK="android/app/build/outputs/memobaton-rustOnly-release.apk"
+          mkdir -p dist-release
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASSWORD" && -n "$ANDROID_KEY_ALIAS" && -n "$ANDROID_KEY_PASSWORD" ]]; then
+            KS_FILE="$RUNNER_TEMP/release.jks"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$KS_FILE"
+            BUILD_TOOLS="$ANDROID_HOME/build-tools/36.0.0"
+            ALIGNED="$RUNNER_TEMP/aligned.apk"
+            OUT_APK="dist-release/memobaton-android-${VERSION}-rustOnly-arm64-v8a-signed.apk"
+            "$BUILD_TOOLS/zipalign" -f -p 4 "$SRC_APK" "$ALIGNED"
+            "$BUILD_TOOLS/apksigner" sign \
+              --ks "$KS_FILE" \
+              --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+              --ks-key-alias "$ANDROID_KEY_ALIAS" \
+              --key-pass env:ANDROID_KEY_PASSWORD \
+              --out "$OUT_APK" \
+              "$ALIGNED"
+            "$BUILD_TOOLS/apksigner" verify "$OUT_APK"
+            rm -f "$KS_FILE" "$ALIGNED"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Uploaded signed release APK: $OUT_APK"
+          else
+            OUT_APK="dist-release/memobaton-android-${VERSION}-rustOnly-arm64-v8a-unsigned.apk"
+            cp "$SRC_APK" "$OUT_APK"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Android signing secrets not configured; uploaded verified unsigned release APK ($OUT_APK)."
+          fi
+      - name: Clean up temporary keystore if present
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks" "$RUNNER_TEMP/aligned.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-asset-android-rustOnly
+          path: dist-release/*
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    needs: [release-meta, rust-server, rust-desktop, android-pure-rust]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-asset-*
+          path: dist-assets
+          merge-multiple: true
+      - name: Generate SHA256SUMS.txt
+        working-directory: dist-assets
+        run: |
+          set -euo pipefail
+          ls -lh
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-checksums
+          path: dist-assets/SHA256SUMS.txt
+          if-no-files-found: error
+      - name: Publish GitHub Release
+        if: needs.release-meta.outputs.publish == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.release-meta.outputs.tag }}
+          name: "MemoBaton ${{ needs.release-meta.outputs.tag }}"
+          prerelease: false
+          generate_release_notes: true
+          files: |
+            dist-assets/*

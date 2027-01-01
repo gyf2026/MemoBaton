@@ -1,0 +1,24 @@
+[package]
+name = "memobaton-desktop"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "memobaton-desktop"
+path = "src/main.rs"
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+clap.workspace = true
+getrandom.workspace = true
+hex.workspace = true
+memobaton-desktop-core = { path = "../memobaton-desktop-core" }
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+url.workspace = true

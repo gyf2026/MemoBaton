@@ -1,0 +1,197 @@
+/* Recording summaries precede raw speech on narrow screens and tablets. */
+dialog[open]:has(> .speech-transcript) {
+  display: flex;
+  flex-direction: column;
+}
+dialog:has(> .speech-transcript) > * {
+  flex-shrink: 0;
+}
+dialog > .scene-list {
+  order: -1;
+}
+dialog:has(> .speech-transcript) > :is(.flex, small) {
+  order: -2;
+}
+dialog:has(> .speech-transcript) audio {
+  max-width: 100%;
+}
+#app .voiceTimeline .toolbar .filters {
+  display: none;
+}
+:lang(en) #app .voiceTimeline .toolbar::before { content: "Recording timeline"; }
+#app .voiceTimeline .toolbar::before {
+  content: "录音时间线";
+  margin-right: auto;
+}
+#app .micShell .voiceEnroll:empty {
+  display: none;
+}
+#app .captureRow {
+  min-height: 44px;
+}
+.speech-transcript .utter textarea {
+  display: block;
+  width: 100%;
+  min-height: 5em;
+  margin-block: 12px;
+  resize: vertical;
+  font: inherit;
+}
+dialog .pending-list label.inline {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  gap: 9px;
+}
+dialog .pending-list label.inline input {
+  flex: none;
+}
+dialog .recording-controls .row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+/* The same read-only session is used for every request. Keep editing controls out of its timeline. */
+.voiceTimeline[data-admin="false"]
+  :is(
+    .scene-result .row,
+    .recognition-state,
+    .recording-controls .row button:not(:first-child),
+    .recording-controls .row small + button
+  ) {
+  display: none;
+}
+
+#app.onlyMic {
+  --blue: #215fc4;
+}
+#app .micShell dialog {
+  text-align: start;
+}
+#app .micShell button,
+#app .livePill button {
+  -webkit-tap-highlight-color: transparent;
+}
+/* A bottom sheet that grows with the queue would move the recording controls. */
+@media (max-width: 719px) {
+  dialog[open]:has(> .capture .endRec) {
+    height: calc(var(--vh) - env(safe-area-inset-top) - 10px);
+  }
+}
+.voiceProgress,
+.queueOwners {
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.voiceProgress small,
+.queueOwners small {
+  display: block;
+}
+.voiceProgress button {
+  padding: 4px 8px;
+}
+
+.speech-transcript .utter button { min-height: 44px; }
+.speech-transcript .utter input { max-width: 100%; }
+.queueOwners select { width: 100%; min-width: 0; margin-top: 8px; }
+
+#app .captureRow:empty { display: none; }
+
+button.enrollButton {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  width: min(100%, 240px);
+  min-height: 46px;
+  margin: 6px auto;
+  border: 1px solid currentColor;
+  border-radius: 28px;
+  font-weight: 600;
+  color: var(--blue);
+  background: var(--tint);
+}
+.enrollWait {
+  display: block;
+  text-align: center;
+}
+.enrollHint {
+  position: relative;
+  display: flex;
+  align-items: center;
+  max-width: 280px;
+  margin: 9px auto 4px;
+  color: white;
+  box-shadow: 0 4px 12px #162b5026;
+  padding: 8px 4px 8px 14px;
+  border-radius: 14px;
+  background: #254575;
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: start;
+}
+#app .enrollHint .square { color: inherit; background: transparent; }
+.enrollHint::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: calc(50% - 6px);
+  border: 6px solid transparent;
+  border-bottom-color: #254575;
+  border-top: 0;
+}
+
+.recTarget small {
+  flex: none;
+}
+
+#app .voiceTimeline dialog .calendar { display: block; }
+
+#app .recorderBar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: #254575;
+  color: white;
+  font-variant-numeric: tabular-nums;
+}
+
+.voiceSampleRecording {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #c62828;
+  font-weight: 500;
+}
+.voiceSampleRecording .recDot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #c62828;
+  flex: none;
+  animation: recPulse 1.1s ease-in-out infinite;
+}
+@keyframes recPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+#app button.voiceSampleStop,
+dialog footer button.voiceSampleStop {
+  background: #c62828;
+  border-color: #c62828;
+  color: #fff;
+}
+#app button.voiceSampleStop:hover,
+dialog footer button.voiceSampleStop:hover {
+  background: #a51f1f;
+  border-color: #a51f1f;
+}

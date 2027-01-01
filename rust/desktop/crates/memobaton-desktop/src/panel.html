@@ -1,0 +1,879 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>续记 MemoBaton</title>
+<style>
+  :root {
+    --ink: #19263c;
+    --muted: #606d80;
+    --line: #e5eaf1;
+    --tint: #f4f7fb;
+    --card: #ffffff;
+    --blue: #215fc4;
+    --blue-soft: #e5efff;
+    --red: #d93025;
+    --red-soft: #fce8e6;
+    --green: #188038;
+    --green-soft: #e6f4ea;
+    --amber: #b06000;
+    --amber-soft: #fef7e0;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    background: var(--tint);
+    color: var(--ink);
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  input, textarea { -webkit-user-select: text; user-select: text; }
+  button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    border: 0;
+    background: none;
+    padding: 0;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  button:disabled { opacity: 0.55; cursor: default; }
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    padding: 12px 14px;
+    gap: 10px;
+    overflow: hidden;
+  }
+  .main-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 2px 4px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.3px;
+  }
+  .brand-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--blue);
+  }
+  .brand-dot.live {
+    background: var(--red);
+    box-shadow: 0 0 0 3px var(--red-soft);
+  }
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: var(--line);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .pill.ok { background: var(--green-soft); color: var(--green); }
+  .pill.warn { background: var(--amber-soft); color: var(--amber); }
+  .pill.err { background: var(--red-soft); color: var(--red); }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 1px 2px rgba(25, 38, 60, 0.04);
+  }
+  .hub-head {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    text-align: left;
+  }
+  .hub-head:hover { background: #f8fafd; }
+  .hub-meta { min-width: 0; flex: 1; }
+  .hub-label { font-size: 11px; color: var(--muted); margin-bottom: 2px; }
+  .hub-name {
+    font-size: 14px;
+    font-weight: 650;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hub-url {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chev {
+    color: var(--muted);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.15s ease;
+    flex: none;
+  }
+  .chev.open { transform: rotate(180deg); }
+  .hub-drawer {
+    border-top: 1px solid var(--line);
+    background: #fafcff;
+    padding: 7px 8px;
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .hub-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 148px;
+    overflow-y: auto;
+  }
+  .hub-drawer.open { display: flex; }
+  .drawer-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 6px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .add-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: var(--blue-soft);
+    color: var(--blue);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .add-btn:hover { background: #d4e5ff; }
+  .hub-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    border-radius: 10px;
+    background: #fff;
+    border: 1px solid var(--line);
+  }
+  .hub-row.active {
+    border-color: #9ec0f6;
+    background: #f2f7ff;
+  }
+  .hub-select {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .hub-row-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    min-width: 0;
+  }
+  .hub-row-title > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hub-row-sub {
+    font-size: 11px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tag {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--line);
+    color: var(--muted);
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .tag.on { background: var(--green-soft); color: var(--green); }
+  .tag.off { background: var(--red-soft); color: var(--red); }
+  .tag.cur { background: var(--blue-soft); color: var(--blue); }
+  .mini-btn {
+    flex: none;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 4px 8px;
+    border-radius: 7px;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+  }
+  .mini-btn:hover { border-color: #b7c6da; color: var(--blue); }
+  .pair-box {
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    padding: 7px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .pair-box.open { display: flex; }
+  .pair-input {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    font: inherit;
+    font-size: 12px;
+    color: var(--ink);
+    background: #fff;
+  }
+  .pair-input:focus { outline: 2px solid #93c5fd; border-color: var(--blue); }
+  .pair-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .btn-primary-sm {
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 7px;
+    background: var(--blue);
+    color: #fff;
+  }
+  .msg {
+    font-size: 12px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: var(--blue-soft);
+    color: var(--blue);
+    word-break: break-word;
+  }
+  .msg.err { background: var(--red-soft); color: var(--red); }
+  .msg.ok { background: var(--green-soft); color: var(--green); }
+  .rec-card {
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .rec-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .rec-status {
+    font-size: 15px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .rec-time {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .meter {
+    height: 6px;
+    border-radius: 999px;
+    background: var(--tint);
+    overflow: hidden;
+  }
+  .meter-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: var(--blue);
+    transition: width 0.12s linear;
+  }
+  .meter-fill.rec { background: var(--red); }
+  .rec-btn {
+    width: 100%;
+    height: 42px;
+    border-radius: 11px;
+    font-size: 15px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    background: var(--blue);
+    color: #fff;
+    transition: background 0.12s ease;
+  }
+  .rec-btn:hover { background: #1a4ea6; }
+  .rec-btn.stop { background: var(--red); }
+  .rec-btn.stop:hover { background: #b8251b; }
+  .rec-sub {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: var(--muted);
+    gap: 8px;
+  }
+  .queue-btn {
+    font-size: 12px;
+    color: var(--blue);
+    font-weight: 600;
+  }
+  .voice-sheet {
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    background: #fff;
+    border: 1px solid #9ec0f6;
+    border-radius: 14px;
+  }
+  .voice-sheet.open { display: flex; }
+  .voice-passage {
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--ink);
+    background: var(--tint);
+    padding: 10px 12px;
+    border-radius: 10px;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+  .voice-actions {
+    display: flex;
+    gap: 8px;
+  }
+  .voice-actions button {
+    flex: 1;
+    height: 36px;
+    border-radius: 9px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .btn-cancel {
+    background: var(--tint);
+    color: var(--ink);
+    border: 1px solid var(--line);
+  }
+  .btn-done {
+    background: var(--blue);
+    color: #fff;
+  }
+  .actions {
+    flex: none;
+    display: grid;
+    grid-template-columns: 1fr 1.45fr;
+    gap: 8px;
+  }
+  .action-btn {
+    width: 100%;
+    height: 38px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--ink);
+  }
+  .action-btn:hover { border-color: #b7c6da; color: var(--blue); background: #f8fbff; }
+  .action-btn.primary-outline {
+    border-color: #b7cff5;
+    background: var(--blue-soft);
+    color: var(--blue);
+  }
+  .action-btn.primary-outline:hover { background: #d6e6ff; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top">
+    <div class="brand">
+      <span class="brand-dot" id="brandDot"></span>
+      <span>续记 MemoBaton</span>
+    </div>
+    <span class="pill" id="authPill">连接中…</span>
+  </div>
+
+  <div class="main-scroll">
+    <div class="card">
+      <button type="button" class="hub-head" id="hubToggle" aria-expanded="false">
+        <div class="hub-meta">
+          <div class="hub-label">当前记忆中心</div>
+          <div class="hub-name" id="hubName">未连接</div>
+          <div class="hub-url" id="hubUrl">点击展开记忆中心列表</div>
+        </div>
+        <span class="chev" id="hubChev" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+        </span>
+      </button>
+      <div class="hub-drawer" id="hubDrawer">
+        <div class="drawer-bar">
+          <span>记忆中心列表</span>
+          <button type="button" class="add-btn" id="pairToggle" title="输入授权链接">+</button>
+        </div>
+        <div class="pair-box" id="pairBox">
+          <input class="pair-input" id="pairInput" type="text" placeholder="粘贴一次性授权链接（我的设备 / 录音设备均可）" autocomplete="off" spellcheck="false">
+          <div class="pair-actions">
+            <button type="button" class="mini-btn" id="pairCancel">取消</button>
+            <button type="button" class="btn-primary-sm" id="pairSubmit">添加授权</button>
+          </div>
+          <div class="msg hidden" id="pairMsg"></div>
+        </div>
+        <div id="hubList" class="hub-list"></div>
+      </div>
+    </div>
+
+    <div class="card rec-card">
+      <div class="rec-top">
+        <div class="rec-status" id="recStatus">未录音</div>
+        <div class="rec-time" id="recTime">00:00</div>
+      </div>
+      <div class="meter"><div class="meter-fill" id="recMeter"></div></div>
+      <button type="button" class="rec-btn" id="recBtn">开始录音</button>
+      <div class="rec-sub">
+        <span id="queueText">待传 0 段</span>
+        <button type="button" class="queue-btn hidden" id="flushBtn">立即上传</button>
+      </div>
+      <div class="msg err hidden" id="capErr"></div>
+    </div>
+
+    <div class="voice-sheet" id="voiceSheet">
+      <div class="rec-top">
+        <strong id="voiceTitle">录制声纹</strong>
+        <span class="rec-time" id="voiceTime">00 / 25s</span>
+      </div>
+      <div class="meter"><div class="meter-fill rec" id="voiceMeter"></div></div>
+      <div class="voice-passage" id="voicePassage"></div>
+      <div class="msg hidden" id="voiceMsg"></div>
+      <div class="voice-actions" id="voiceActions">
+        <button type="button" class="btn-cancel" id="voiceCancel">取消</button>
+        <button type="button" class="btn-done" id="voiceDone">完成并发送</button>
+      </div>
+    </div>
+
+    <div class="msg hidden" id="globalMsg"></div>
+  </div>
+
+  <div class="actions">
+    <button type="button" class="action-btn" id="voiceBtn">录制声纹</button>
+    <button type="button" class="action-btn primary-outline" id="openWebBtn">打开续记 MemoBaton</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const hash = new URLSearchParams(location.hash.replace(/^#/, ""));
+  const token = hash.get("token") || "";
+  if (token) {
+    try { history.replaceState(null, "", "/panel"); } catch (_) {}
+  }
+
+  const $ = (id) => document.getElementById(id);
+  let drawerOpen = false;
+  let pairOpen = false;
+  let latest = null;
+  let pollTimer = null;
+
+  function showMsg(el, text, kind = "") {
+    if (!text) { el.classList.add("hidden"); el.textContent = ""; return; }
+    el.textContent = text;
+    el.className = "msg" + (kind ? " " + kind : "");
+  }
+
+  function fmtDur(ms) {
+    const s = Math.max(0, Math.floor((ms || 0) / 1000));
+    const m = Math.floor(s / 60);
+    return String(m).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+  }
+
+  function hostOf(url) {
+    try { return new URL(url).host; } catch (_) { return url || ""; }
+  }
+
+  async function api(method, path, body) {
+    const headers = { "Authorization": "Bearer " + token };
+    const opts = { method, headers };
+    if (body !== undefined) {
+      headers["Content-Type"] = "application/json";
+      opts.body = JSON.stringify(body);
+    }
+    const resp = await fetch(path, opts);
+    let data = {};
+    try { data = await resp.json(); } catch (_) {}
+    if (!resp.ok) {
+      throw new Error(data.error || ("HTTP " + resp.status));
+    }
+    return data;
+  }
+
+  function renderHubs(data) {
+    const snap = data.snapshot || {};
+    const active = snap.active_target;
+    const local = (data.hubs && data.hubs.local) || { running: false, enabled: false };
+    const remotes = (data.hubs && data.hubs.remotes) || [];
+
+    const activeReach = data.active_reachability || "checking";
+    const authPill = $("authPill");
+    if (!active) {
+      authPill.textContent = "未连接";
+      authPill.className = "pill err";
+    } else if (!active.paired) {
+      authPill.textContent = "待授权";
+      authPill.className = "pill warn";
+    } else if (active.managed_local) {
+      authPill.textContent = activeReach === "online" ? "已连接" : "未启用";
+      authPill.className = activeReach === "online" ? "pill ok" : "pill warn";
+    } else if (activeReach === "online") {
+      authPill.textContent = "已连接";
+      authPill.className = "pill ok";
+    } else if (activeReach === "offline") {
+      authPill.textContent = "不在线";
+      authPill.className = "pill err";
+    } else if (activeReach === "unauthorized") {
+      authPill.textContent = "授权失效";
+      authPill.className = "pill err";
+    } else {
+      authPill.textContent = "检测中…";
+      authPill.className = "pill warn";
+    }
+
+    if (active) {
+      $("hubName").textContent = active.managed_local
+        ? "本机记忆中心"
+        : (active.hub_name || hostOf(active.server_url));
+      $("hubUrl").textContent = active.server_url;
+    } else {
+      $("hubName").textContent = "未连接记忆中心";
+      $("hubUrl").textContent = "点击展开，启用本机或添加授权链接";
+    }
+
+    const list = $("hubList");
+    list.innerHTML = "";
+
+    // Local hub row
+    const localRow = document.createElement("div");
+    const isLocalActive = !!(active && active.managed_local);
+    localRow.className = "hub-row" + (isLocalActive ? " active" : "");
+
+    const localSel = document.createElement("button");
+    localSel.type = "button";
+    localSel.className = "hub-select";
+    const localTitle = document.createElement("div");
+    localTitle.className = "hub-row-title";
+    localTitle.innerHTML = "";
+    const lt = document.createElement("span");
+    lt.textContent = "本机记忆中心";
+    localTitle.appendChild(lt);
+    const localTag = document.createElement("span");
+    localTag.className = "tag" + (local.running ? " on" : "");
+    localTag.textContent = local.running ? "已启用" : "未启用";
+    localTitle.appendChild(localTag);
+    if (isLocalActive) {
+      const cur = document.createElement("span");
+      cur.className = "tag cur";
+      cur.textContent = "当前";
+      localTitle.appendChild(cur);
+    }
+    const localSub = document.createElement("div");
+    localSub.className = "hub-row-sub";
+    localSub.textContent = local.url || "http://127.0.0.1:8766";
+    localSel.appendChild(localTitle);
+    localSel.appendChild(localSub);
+    localSel.onclick = async () => {
+      try {
+        await api("POST", "/control/target/select", { kind: "local" });
+        showMsg($("globalMsg"), "");
+        setTimeout(refresh, 250);
+      } catch (e) { showMsg($("globalMsg"), e.message, "err"); }
+    };
+
+    const localToggle = document.createElement("button");
+    localToggle.type = "button";
+    localToggle.className = "mini-btn";
+    localToggle.textContent = local.running ? "停用" : "启用";
+    localToggle.onclick = async (ev) => {
+      ev.stopPropagation();
+      try {
+        await api("POST", "/control/local-server", { enabled: !local.running });
+        showMsg($("globalMsg"), local.running ? "正在停用本机中心…" : "正在启动本机中心…");
+        setTimeout(refresh, 400);
+      } catch (e) { showMsg($("globalMsg"), e.message, "err"); }
+    };
+
+    localRow.appendChild(localSel);
+    localRow.appendChild(localToggle);
+    list.appendChild(localRow);
+
+    // Remote hub rows
+    for (const r of remotes) {
+      const row = document.createElement("div");
+      const isCur = !!(active && !active.managed_local && active.instance_id === r.instance_id && active.server_url === r.server_url);
+      row.className = "hub-row" + (isCur ? " active" : "");
+
+      const sel = document.createElement("button");
+      sel.type = "button";
+      sel.className = "hub-select";
+      const t = document.createElement("div");
+      t.className = "hub-row-title";
+      const name = document.createElement("span");
+      name.textContent = r.hub_name || hostOf(r.server_url);
+      t.appendChild(name);
+      const reach = r.reachability || "checking";
+      const rtag = document.createElement("span");
+      if (reach === "online") {
+        rtag.className = "tag on";
+        rtag.textContent = "已连接";
+      } else if (reach === "offline") {
+        rtag.className = "tag off";
+        rtag.textContent = "不在线";
+      } else if (reach === "unauthorized") {
+        rtag.className = "tag off";
+        rtag.textContent = "授权失效";
+      } else {
+        rtag.className = "tag";
+        rtag.textContent = "检测中";
+      }
+      t.appendChild(rtag);
+      if (isCur) {
+        const cur = document.createElement("span");
+        cur.className = "tag cur";
+        cur.textContent = "当前";
+        t.appendChild(cur);
+      }
+      const sub = document.createElement("div");
+      sub.className = "hub-row-sub";
+      sub.textContent = r.server_url;
+      sel.appendChild(t);
+      sel.appendChild(sub);
+      sel.onclick = async () => {
+        try {
+          await api("POST", "/control/target/select", { kind: "remote", id: r.credential_fingerprint });
+          showMsg($("globalMsg"), "");
+          setTimeout(refresh, 250);
+        } catch (e) { showMsg($("globalMsg"), e.message, "err"); }
+      };
+      row.appendChild(sel);
+      list.appendChild(row);
+    }
+  }
+
+  function render(data) {
+    latest = data;
+    renderHubs(data);
+
+    const snap = data.snapshot || {};
+    const rec = snap.recording || {};
+    const q = snap.queue || {};
+    const vs = data.voice_sampling || { active: false, status: "idle" };
+    const isRec = !!rec.active;
+
+    $("brandDot").className = "brand-dot" + (isRec || vs.active ? " live" : "");
+    $("recStatus").textContent = vs.active
+      ? "录制声纹中"
+      : isRec
+        ? "正在录音"
+        : rec.paused
+          ? "已暂停"
+          : "未录音";
+    $("recTime").textContent = fmtDur(rec.captured_ms);
+    $("recMeter").style.width = (isRec ? Math.min(100, Math.max(4, rec.level || 0)) : 0) + "%";
+    $("recMeter").className = "meter-fill" + (isRec ? " rec" : "");
+
+    const recBtn = $("recBtn");
+    recBtn.textContent = isRec ? "停止录音" : "开始录音";
+    recBtn.className = "rec-btn" + (isRec ? " stop" : "");
+    recBtn.disabled = !!vs.active || !(snap.active_target && snap.active_target.paired);
+
+    const pending = q.pending_for_active || 0;
+    const total = q.total_outstanding || 0;
+    const active = snap.active_target;
+    let queueLabel = total > pending
+      ? `待传 ${pending} 段（全部 ${total} 段）`
+      : `待传 ${pending} 段`;
+    if (active && !active.managed_local && data.active_reachability === "offline") {
+      queueLabel += " · 远端不在线，录音将暂存本机";
+    }
+    $("queueText").textContent = queueLabel;
+    $("flushBtn").classList.toggle("hidden", pending === 0);
+
+    showMsg($("capErr"), data.capture_error || "", "err");
+
+    // Voiceprint sheet
+    const showVoice = vs.active || vs.status === "uploading" || vs.status === "done" || vs.status === "error";
+    $("voiceSheet").classList.toggle("open", showVoice);
+    if (showVoice) {
+      const sec = Math.floor((vs.elapsed_ms || 0) / 1000);
+      const maxSec = Math.floor((vs.max_ms || 25000) / 1000);
+      $("voiceTitle").textContent = vs.status === "uploading" ? "正在上传声纹…" : vs.status === "done" ? "声纹已上传" : vs.status === "error" ? "声纹录制提示" : "正在录制声纹";
+      $("voiceTime").textContent = `${String(sec).padStart(2, "0")} / ${maxSec}s`;
+      $("voiceMeter").style.width = (vs.active ? Math.min(100, Math.max(4, vs.level || 0)) : 0) + "%";
+      $("voicePassage").textContent = vs.passage || "";
+      $("voicePassage").classList.toggle("hidden", !vs.passage);
+      showMsg($("voiceMsg"), vs.message || "", vs.status === "error" ? "err" : vs.status === "done" ? "ok" : "");
+      $("voiceDone").classList.toggle("hidden", !vs.active);
+      $("voiceCancel").textContent = vs.active ? "取消" : "关闭";
+    }
+    $("voiceBtn").disabled = !!vs.active || vs.status === "uploading" || !(snap.active_target && snap.active_target.paired);
+
+    scheduleNext(isRec || vs.active ? 250 : 1000);
+  }
+
+  function scheduleNext(delay) {
+    if (pollTimer) clearTimeout(pollTimer);
+    pollTimer = setTimeout(refresh, delay);
+  }
+
+  async function refresh() {
+    if (!token) {
+      $("authPill").textContent = "未授权面板";
+      $("authPill").className = "pill err";
+      return;
+    }
+    try {
+      const data = await api("GET", "/control/status");
+      render(data);
+    } catch (e) {
+      $("authPill").textContent = "未连接";
+      $("authPill").className = "pill err";
+      scheduleNext(1500);
+    }
+  }
+
+  $("hubToggle").onclick = () => {
+    drawerOpen = !drawerOpen;
+    $("hubDrawer").classList.toggle("open", drawerOpen);
+    $("hubChev").classList.toggle("open", drawerOpen);
+    $("hubToggle").setAttribute("aria-expanded", String(drawerOpen));
+  };
+
+  $("pairToggle").onclick = () => {
+    pairOpen = !pairOpen;
+    $("pairBox").classList.toggle("open", pairOpen);
+    showMsg($("pairMsg"), "");
+    if (pairOpen) $("pairInput").focus();
+  };
+
+  $("pairCancel").onclick = () => {
+    pairOpen = false;
+    $("pairBox").classList.remove("open");
+    $("pairInput").value = "";
+    showMsg($("pairMsg"), "");
+  };
+
+  $("pairSubmit").onclick = async () => {
+    const url = $("pairInput").value.trim();
+    if (!url) { showMsg($("pairMsg"), "请先粘贴授权链接", "err"); return; }
+    $("pairSubmit").disabled = true;
+    showMsg($("pairMsg"), "正在验证授权链接…");
+    try {
+      const res = await api("POST", "/control/pair", { url });
+      $("pairInput").value = "";
+      showMsg($("pairMsg"), res.message || "已完成授权", "ok");
+      setTimeout(refresh, 300);
+    } catch (e) {
+      showMsg($("pairMsg"), e.message, "err");
+    } finally {
+      $("pairSubmit").disabled = false;
+    }
+  };
+
+  $("recBtn").onclick = async () => {
+    const isRec = !!(latest && latest.snapshot && latest.snapshot.recording && latest.snapshot.recording.active);
+    $("recBtn").disabled = true;
+    try {
+      await api("POST", "/control/record", { action: isRec ? "stop" : "start" });
+      showMsg($("globalMsg"), "");
+      setTimeout(refresh, 180);
+    } catch (e) {
+      showMsg($("globalMsg"), e.message, "err");
+    } finally {
+      $("recBtn").disabled = false;
+    }
+  };
+
+  $("flushBtn").onclick = async () => {
+    try {
+      await api("POST", "/control/queue/flush", {});
+      setTimeout(refresh, 300);
+    } catch (e) { showMsg($("globalMsg"), e.message, "err"); }
+  };
+
+  $("voiceBtn").onclick = async () => {
+    $("voiceBtn").disabled = true;
+    showMsg($("globalMsg"), "");
+    try {
+      await api("POST", "/control/voice/start", {});
+      refresh();
+    } catch (e) {
+      showMsg($("globalMsg"), e.message, "err");
+      $("voiceBtn").disabled = false;
+    }
+  };
+
+  $("voiceDone").onclick = async () => {
+    $("voiceDone").disabled = true;
+    try { await api("POST", "/control/voice/finish", { cancel: false }); } catch (_) {}
+    $("voiceDone").disabled = false;
+    setTimeout(refresh, 150);
+  };
+
+  $("voiceCancel").onclick = async () => {
+    try { await api("POST", "/control/voice/finish", { cancel: true }); } catch (_) {}
+    $("voiceSheet").classList.remove("open");
+    refresh();
+  };
+
+  $("openWebBtn").onclick = async () => {
+    try {
+      await api("POST", "/control/open-web", {});
+    } catch (e) {
+      showMsg($("globalMsg"), e.message, "err");
+    }
+  };
+
+  refresh();
+})();
+</script>
+</body>
+</html>

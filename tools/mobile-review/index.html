@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>续记 · 手机批注</title>
+<link rel="icon" href="/mobile/favicon.ico">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#e3e9f1;color:#213045;font:14px -apple-system,sans-serif;display:grid;place-items:center;height:100dvh}
+main{width:min(390px,100vw)}
+header,footer{display:flex;align-items:center;gap:6px}
+header{margin-bottom:10px}
+strong{flex:1}
+button,textarea{font:inherit;color:inherit;border:0;border-radius:9px;padding:8px 9px;background:white}
+button{cursor:pointer}
+button:hover{filter:brightness(.93)}
+[aria-pressed=true],.save{color:white;background:#214477}
+#annotate[aria-pressed=true],.pin{color:white;background:#c23b17}
+section{position:relative;height:min(844px,100dvh - 122px);border-radius:19px;overflow:hidden;box-shadow:0 10px 35px #243e5c26,0 0 0 2px #253851}
+section:has(#cover:not([hidden])){box-shadow:0 0 0 3px #c23b17}
+iframe,#cover{position:absolute;inset:0;border:none;width:100%;height:100%}
+#cover{cursor:crosshair;user-select:none}
+.pin{position:absolute;transform:translate(-50%,-50%);padding:0;min-width:24px;height:24px;border-radius:20px;font:bold 12px system-ui;box-shadow:0 0 0 2px white,0 2px 8px #0005}
+aside{margin-top:11px;color:#455874;display:flex;justify-content:space-between;font-size:12px}
+dialog{color:inherit;width:310px;border:0;border-radius:16px;padding:16px;box-shadow:0 8px 40px #0a214a4a}
+dialog::backdrop{background:#122d480e}
+#editor{position:fixed;margin:0}
+textarea{margin:12px 0;width:100%;resize:vertical;border:1px solid #bccbdd;min-height:96px}
+footer{justify-content:end}
+#remove{margin-right:auto;color:#af3118}
+#list{max-height:70vh;width:380px}
+#entries button{text-align:left;width:100%;display:block;white-space:pre-wrap;overflow-wrap:anywhere;border-top:1px solid #eee;line-height:1.6}
+output{color:#af3118}
+</style>
+<main>
+<header><strong>临时中心</strong><button id="catalog">配置目录</button><button id="browse" aria-pressed="true">浏览</button><button id="annotate" aria-pressed="false">批注</button><button id="all">全部意见</button></header>
+<div style="font-size:12px;margin:0 0 9px;color:#76452d">宿主与局域网模拟 · 禁止录音和外发 · 请勿输入真实密钥</div>
+<section>
+<iframe title="手机预览" sandbox="allow-scripts allow-same-origin allow-modals allow-forms" src="/mobile/"></iframe>
+<div id="cover" hidden></div>
+</section>
+<aside><span id="hint">正常操作手机页面，切到批注后双击留言</span><code></code></aside>
+</main>
+<dialog id="editor">
+<strong></strong><textarea maxlength="4000" placeholder="写下意见…" aria-label="意见" autofocus></textarea>
+<output></output>
+<footer><button id="remove">删除</button><button id="cancel">取消</button><button class="save">保存</button></footer>
+</dialog>
+<dialog id="list"><header><strong>全部意见</strong><button>关闭</button></header><div id="entries"></div></dialog>
+<script type="module" src="/review.js"></script>
+</html>

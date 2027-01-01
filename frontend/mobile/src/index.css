@@ -1,0 +1,510 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+button:disabled {
+  opacity: 0.54;
+  cursor: default;
+}
+#app.connectPage {
+  display: block;
+  overflow: auto;
+}
+.connectPage .body {
+  max-width: 920px !important;
+}
+.connectPage .brand {
+  gap: 9px;
+  padding-block: 12px;
+}
+.connectPage form,
+.connectPage label {
+  display: grid;
+  gap: 8px;
+}
+.connectPage form {
+  margin: 8px 0;
+}
+.connectPage .signOutNote {display: block; line-height: 1.5}
+.connectPage input {
+  width: 100%;
+}
+.connectPage [role="alert"],
+#app [role="alert"] {
+  padding: 12px;
+  color: #9e3627;
+}
+#app .undo {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(82px + var(--safe));
+  z-index: 6;
+  background: #19263c;
+  color: white;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 4px 12px;
+}
+.undo button {
+  color: #acd8ff;
+  min-height: 42px;
+}
+#app .journal .agenda h3[data-week]::after {
+  content: attr(data-week);
+  margin-inline: 6px;
+}
+#app .journal .agenda .dayAdd {
+  order: 2;
+}
+#app .toolbar .axis {
+  display: none;
+}
+#app .searchResults {
+  margin-top: 12px;
+  padding: 10px;
+}
+#app .searchResults .hit {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+}
+#app .find input {
+  flex: 1;
+}
+#app .moduleRow output {
+  grid-column: 1/-1;
+}
+#app .moduleRow > a small {
+  display: none;
+}
+#app .mobileMenu > button > small {
+  max-width: 50%;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+#app .mobileMenu button small {
+  margin-left: auto;
+}
+#app .legacy :is(input:not([type="checkbox"]), textarea, select) {
+  max-width: 100%;
+}
+#app .mobileMenu .moduleRow a {
+  color: var(--ink);
+}
+#app .phoneNav {
+  z-index: 3;
+}
+#app .agenda .pullMore:focus-visible {
+  clip-path: none;
+}
+#app .hiddenRows {
+  overflow-wrap: anywhere;
+}
+#app .tasktext span {
+  overflow-wrap: anywhere;
+}
+#app .tools .gear {
+  font-size: 0;
+  gap: 0;
+}
+#app :is(.legacy, form) textarea {
+  font: inherit;
+  width: 100%;
+  resize: vertical;
+}
+#app .home .tasktext em {
+  min-width: 0;
+}
+@media (max-width: 719px) {
+  #app .legacy .columns {
+    grid-template-columns: 1fr;
+  }
+  #app .mobileMenu .moduleRow {
+    gap: 6px;
+  }
+  #app .top .tools .search {
+    display: none;
+  }
+  #app input:not([type="checkbox"]),
+  #app textarea,
+  dialog input:not([type="checkbox"]),
+  dialog textarea {
+    font-size: 16px;
+  }
+}
+#app[data-todo-write="false"]
+  :is(.task input, .dayAdd, .home section:first-child h2 button, .progress h2 button, .todo-editor .primary) {
+  display: none;
+}
+#app .undo {
+  pointer-events: none;
+}
+#app .undo button {
+  pointer-events: auto;
+}
+@media (min-width: 720px) {
+  dialog {
+    margin: auto;
+  }
+}
+@media (max-height: 480px) {
+  dialog footer {
+    position: static;
+  }
+}
+#app .agentDialog .pickerControls > .filters button {
+  flex: 1;
+  line-height: 1.25;
+}
+#app .agentDialog .accessMethods {
+  grid-template-columns: minmax(0, 1fr);
+}
+#app .accessMethods .pick {
+  text-align: left;
+  white-space: normal;
+}
+#app .accessMethods .pick small {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+#app .accessMethods .pick:disabled {
+  opacity: 1;
+  color: var(--muted);
+}
+
+#app.connectPage main {height:auto; overflow:visible}
+#app.connectPage .body {padding-bottom: calc(32px + env(safe-area-inset-bottom)); overflow-wrap:anywhere}
+#app.connectPage [role=alert] {white-space:normal; overflow:visible; height:auto; line-height:1.5}
+#app .hostAccess {display:grid; gap:16px; overflow-wrap:anywhere}
+#app .tunnelModes {display:grid; grid-template-columns: .65fr 1.25fr 1fr; gap:4px; margin-top:12px}
+#app .tunnelModes button {min-width:0; min-height:48px; padding:6px 2px; border-radius:12px; background:var(--tint); font-size:14px; line-height:1.35; text-wrap:balance}
+#app .tunnelModes button[aria-pressed=true] {background:var(--blue); color:white; opacity:1}
+#app .hostAccess p {font-size:14px; line-height:1.55; margin:8px 0}
+#app .hostAccess select,#app .hostGrant textarea {display:block; width:100%; margin:12px 0; padding:10px; border:1px solid #ccdadd; border-radius:12px; font-size:16px}
+#app .hostGrant svg {width:min(100%,245px); margin:auto; display:block}
+#app .hostGrant textarea {user-select:text; -webkit-user-select:text}
+/* The shared activity guide assumes an empty transcript feed means no audio. */
+#app .homeActivity .voiceProgress + .clips > .guide {display:none}
+
+#app .voiceSuggestion :is(summary, button, select) {
+  min-height: 44px;
+  line-height: 1.4;
+  white-space: normal;
+}
+#app .voiceSuggestion summary { padding: 12px 0; }
+#app .voiceSuggestion { padding: 12px; }
+.backgroundGuide {
+  padding-inline-start: 22px;
+}
+.backgroundGuide li + li {
+  margin-top: 14px;
+}
+.backgroundGuide button {
+  display: block;
+  padding-inline: 0;
+}
+
+/* Fade the existing page gradients into a solid edge shared with Android. */
+#app { --bar: #EAF1FB; background-color: var(--bar); }
+#app[data-page="today"] { --bar: #C6D9FC; }
+#app[data-page="tasks"] { --bar: #D6E9E5; }
+#app[data-page="library"] { --bar: #E3E2F3; }
+#app[data-page="audio"] { --bar: #F2DFE3; }
+#app[data-page="watch"] { --bar: #F0E5D5; }
+#app[data-page="time"] { --bar: #D9E7ED; }
+#app[data-page="people"] { --bar: #EBDFF0; }
+#app[data-page="manage"] { --bar: #EAE0E8; }
+#app[data-page="network"] { --bar: #D6E7E8; }
+#app[data-page="devices"] { --bar: #DBE5EC; }
+#app[data-page="system"] { --bar: #E3E0EF; }
+#app main { isolation: isolate; }
+#app main::before {
+  content: "";
+  position: fixed;
+  inset: var(--vy) 0 auto;
+  height: calc(48px + env(safe-area-inset-top));
+  background: linear-gradient(var(--bar) env(safe-area-inset-top), transparent);
+  pointer-events: none;
+  z-index: -1;
+}
+
+#app .mobileBrand b {white-space: nowrap; flex: none}
+#app .mobileTop:has(.todayLinks) .mobileBrand {min-width: 0; overflow: hidden}
+#app .todayLinks {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+}
+#app .todayLinks button {
+  min-height: 44px;
+  padding: 2px 6px;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+@media (max-width: 420px) {
+  #app .mobileTop:has(.todayLinks) .mobileBrand b {display: none}
+}
+@media (min-width: 720px) {
+  #app .mobileTop:has(.todayLinks) {display: flex; align-items: center; padding-inline: 16px}
+  #app .mobileTop:has(.todayLinks) + .body .top .search {display: none}
+}
+#app .agendaTools .axis {display: none}
+#app .journal.taskJournal {grid-template-columns: minmax(0, 1fr)}
+#app .body dialog .calendar {display: block}
+#app .taskJournal .chosenEvent {padding-left: 9px}
+#app .taskJournal .event time {min-width: 46px}
+@media (max-width: 719px) {
+  #app .top:has(.agendaTools) h1 {font-size: clamp(15px, 4.6vw, 20px); white-space: nowrap}
+  #app .agendaTools {margin-left: auto; gap: 0}
+  #app .agendaTools .filters {gap: 0; flex-wrap: nowrap}
+  #app .agendaTools .filters button {border-radius: 8px; font-size: 13px; padding: 0 5px; min-width: 40px; white-space: nowrap}
+  #app .body:has(.backArrow) .top:has(.agendaTools) {flex-wrap: wrap}
+  #app .top .agendaTools {flex: 1; justify-content: space-between; margin-left: 0}
+}
+#app .home .guide {padding: 8px 12px; line-height: 1.5}
+#app .home .start {margin: 0; padding: 10px}
+#app .body > .start {margin: 0 auto; padding: 14px}
+#app .body > .start p {margin: 0 0 10px}
+#app .body .empty {padding: 10px 12px; margin: 0}
+#app .body > .scopeNote {
+  top: 0;
+  width: 100%;
+  border-radius: 10px;
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #app .body > .scopeNote {animation: scopeEnter .18s ease-out}
+}
+@keyframes scopeEnter {
+  from {opacity: .6; transform: translateY(-4px)}
+}
+#app .legacy .settingHead {font-size: 16px; margin-bottom: 8px}
+#app .legacy .settingHead h2 {font-size: inherit}
+#app .legacy .settingHead button:not([role="switch"]) {font-size: 14px; padding: 6px 8px}
+#app .legacy .slots {gap: 3px}
+#app .legacy .rulePreview {
+  width: 100%;
+  display: grid;
+  justify-content: stretch;
+  padding: 12px;
+  margin-block: 10px;
+}
+.rulePreview small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+dialog[open]:has(> .ruleText) {
+  display: flex;
+  flex-direction: column;
+  inset: var(--vy) 0 auto;
+  width: 100%;
+  max-width: none;
+  height: var(--vh);
+  max-height: var(--vh);
+  border-radius: 0;
+  padding: env(safe-area-inset-top) 14px calc(8px + var(--safe));
+}
+dialog .ruleText {flex: 1; resize: none; padding: 12px; line-height: 1.6; margin: 0}
+dialog .ruleText ~ footer {margin-top: 4px; flex-wrap: nowrap}
+dialog.agentDialog.grant .grantFields {padding: 0 4px 12px}
+dialog.agentDialog.grant > footer {margin-top: 0; padding-inline: 0}
+#app .legacy .endpointFields label {margin: 0}
+#app .legacy .endpointFields .settingHead {margin: 0}
+#app .legacy .llm-card p {margin: 0}
+#app .legacy .rulePreview strong {font-size: 16px; margin: 0}
+#app main:has(.body > .scopeNote) {scroll-padding-top: calc(var(--scope-height, 34px) + 10px)}
+#app .legacy .settingHead:has(.slots) {
+  position: sticky;
+  top: var(--scope-height, 34px);
+  background: white;
+  z-index: 2;
+  padding-block: 4px;
+}
+#app main:has(.slots) {scroll-padding-top: calc(var(--scope-height, 34px) + 70px)}
+
+.networkVisit {border: 0; margin: 0; padding: 0; min-width: 0}
+#app .otherAddresses, #app .hostAccess > section {scroll-margin-top: calc(var(--scope-height, 34px) + 12px); min-width: 0}
+#app .otherAddresses input {width: 100%; min-width: 0; display: block; margin-block: 8px}
+#app .otherAddresses .line > div {overflow-wrap: anywhere; min-width: 0}
+#app .otherAddresses output, #app .networkVisit > output {display: block; overflow-wrap: anywhere}
+#app .networkVisit > output {
+  position: sticky;
+  top: var(--scope-height, 34px);
+  z-index: 2;
+  background: white;
+  color: #97401f;
+  padding: 8px;
+}
+
+@media (max-width: 719px) {
+  #app .tools .connectBtn {
+    width: auto;
+    white-space: nowrap;
+    padding-inline: 8px;
+  }
+  #app .settings h2 > .link {flex-shrink: 0; white-space: nowrap}
+  #app .journal {margin-top: 8px}
+  /* Keep a scroll target when older dates can be pulled into view. */
+  #app .journal .agenda:has(.empty):not(:has(.task, .event .line, .voiceSuggestion, .more)) {
+    height: auto;
+    min-height: 0;
+  }
+  #app .duo, #app .networkLayout, #app .legacy .columns {gap: 12px}
+  #app .duo > div > .settings, #app .networkLayout .settings {margin-bottom: 12px}
+  #app .duo > div > .settings:last-child, #app .networkLayout .settings:last-child {margin-bottom: 0}
+  #app .settings p {line-height: 1.55; margin-block: 6px 10px}
+  #app .networkLayout .netRow {padding-block: 10px}
+  #app .legacy .columns {margin-top: 10px}
+  #app .legacy .llm-card:has(> p:only-child) {padding: 8px 10px}
+  #app .legacy output:empty, dialog .legacy output:empty {display: none}
+}
+
+#app.connectPage .centerChoice {
+  display: flex;
+  align-items: center;
+  white-space: normal;
+  height: auto;
+}
+#app.connectPage .centerChoice span { min-width: 0; overflow-wrap: anywhere; }
+#app.connectPage .centerChoice[aria-current] { opacity: 1; color: #156454; background: #edf9f5; }
+#app.connectPage .body > .scopeNote { position: static; }
+.connectionHeader {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  font-size: 14px;
+}
+.connectionHeader > [aria-expanded] { margin-right: auto; }
+.connectionHeader > form { flex-basis: 100%; }
+
+#app .organizationList {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding-inline: 14px;
+  overflow-wrap: anywhere;
+}
+#app .organizationList > div > section,
+#app .organizationList .details-box {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 0;
+  margin: 0;
+  box-shadow: none;
+}
+#app .organizationList > details:first-child {border: 0}
+#app .organizationList > div > section {padding-block: 12px}
+#app .organizationList > div > section details {padding: 0}
+#app .organizationList > div > section > .settingHead {margin: 0}
+#app .organizationList > div > section summary {padding: 8px 0 0}
+#app .organizationList .details-box > summary {
+  padding: 16px 20px 16px 0;
+  position: relative;
+  list-style: none;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 550;
+}
+#app .organizationList summary > small {display: inline; margin-left: 8px; font-weight: 400}
+#app .organizationList .details-box > summary::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 5px);
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+#app .organizationList .details-box[open] > summary::after {transform: rotate(225deg)}
+#app .organizationList .details-box[open] {padding-bottom: 12px}
+
+@media (max-width: 719px) and (max-height: 630px) {
+  #app .body:has(.organizationList) {padding-bottom: 8px}
+  #app .organizationList > div > section {padding-block: 8px}
+}
+
+#app .organizationList .llm-card:empty {display: none}
+#app .organizationList .details-box[open] > summary {padding-block: 10px}
+#app .organizationList details > fieldset {margin: 0; gap: 8px}
+#app .organizationList details > fieldset > .row {margin: 0; border: 0}
+@media (max-width: 370px) {
+  #app .pairingForm span + .pairingOptions {grid-template-columns: 1fr 1fr 1.4fr}
+  #app .organizationList .compactSetting + .row > button {padding-inline: 8px}
+}
+#app .organizationList .rulePackage {
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  margin: 0;
+}
+#app .organizationList .rulePackage .preset-row {display: contents}
+#app .organizationList .rulePackage :is(small, details, button:not(:first-child)) {grid-column: 1 / -1}
+#app .organizationList .rulePackage .preset-row > button:first-child {grid-area: 1 / 2}
+#app .organizationList .rulePackage .line {margin: 0; padding: 6px 8px; width: auto}
+#app .organizationList .rulePreview {margin: 0; padding: 8px 10px}
+#app .organizationList .rulePreview strong {display: flex; justify-content: space-between; gap: 6px}
+#app .organizationList .rulePreview .tag {align-self: start; white-space: nowrap}
+
+#app .legacy .systemSettings > .settingHead { margin: 0 }
+
+#app .top .issueBubble {background: none; color: var(--audio)}
+#app .top .issueBubble span {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 18px;
+  padding: 0 4px;
+  border: 1px solid white;
+  border-radius: 12px;
+  background: var(--audio);
+  color: white;
+  font-size: 11px;
+  line-height: 17px;
+}
+#app .cards .personCard.canHide {padding: 10px 12px; gap: 10px}
+#app .cards .personCard .uses {gap: 4px}
+#app .cards .personCard .uses > * {padding-inline: 5px}
+#app .toolbar .calToggle {display: flex; white-space: nowrap}
+#app .body dialog .calendar > div:not(.calHead) {grid-template-columns: repeat(7, minmax(0, 1fr))}
+#app .body dialog .calendar button {min-width: 0; padding-inline: 0}
+@media (max-width: 719px) {
+  #app dialog[open]:has(> .speech-transcript) {
+    margin-inline: auto;
+    width: calc(100vw - 16px);
+    max-width: none;
+    padding-inline: 14px;
+    height: 82dvh;
+    border-radius: 18px;
+    margin-bottom: max(env(safe-area-inset-bottom), 8px);
+  }
+  #app .speech-transcript .segmentActions {justify-content: space-between; gap: 6px}
+  #app .speech-transcript .segmentActions button {font-size: 14px}
+  #app dialog > .legacy .recording-controls > .row {gap: 6px; padding-inline: 0}
+  #app dialog > .legacy .recording-controls > .row button {
+    flex: 1 1 auto;
+    padding-inline: 5px;
+    font-size: 14px;
+    min-width: 0;
+  }
+}
+#app .top:has(.agendaTools) h1 {flex: none}
+@media (max-width: 375px) {
+  #app .top .agendaTools {display: contents}
+  #app .top .agendaTools .filters {order: 1; flex: 0 0 100%; justify-content: space-evenly}
+  #app .top .agendaTools .filters button {flex: 1}
+}

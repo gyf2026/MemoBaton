@@ -1,0 +1,71 @@
+.venv/
+__pycache__/
+*.pyc
+.pio/
+.DS_Store
+# 本地数据:录音、数据库、模型缓存
+data/
+*.sqlite3
+*.wav
+# Original synthetic speech fixture embedded by the server.
+!/rust/crates/memobaton-server/assets/one-two-three.wav
+.env
+# 个人配置
+memobaton.toml
+memophin.toml
+*.tmp
+memobaton.env
+memophin.env
+# 在线更新留下的回滚快照与未下完的发行包
+.memobaton-rollback/
+.memobaton-update/
+.memophin-rollback/
+.memophin-update/
+
+# 小智固件参考资料(第三方代码和个人数据,不提交)
+xiaozhi-esp32-2.0.5/
+
+# 本地文档,不提交
+/docs/.local/
+docs/SUBMIT_CHECKLIST.zh-CN.md
+docs/DEVPOST.md
+docs/VIDEO_SCRIPT.md
+docs/HANDOFF.md
+docs/HARDWARE.md
+视频剪辑/
+视频剪辑.zip
+
+# Local build and distribution outputs
+/build/
+/rust/target/
+/rust/desktop/target/
+/rust/desktop/dist/
+.ruff_cache/
+
+# Shared & mobile frontend dependencies and build outputs
+/frontend/**/node_modules/
+/frontend/**/dist/
+
+# Prebuilt Rust Core binary staged into Android jniLibs
+/android/app/src/main/jniLibs/arm64-v8a/libmemobaton_rust_server.so
+/android/app/src/main/jniLibs/arm64-v8a/libmemophin_rust_server.so
+
+# Private project decisions and review notes
+/AGENTS.md
+/docs/PRODUCT.zh-CN.md
+/docs/DEVELOPMENT_PRIORITY.zh-CN.md
+.env.*
+!.env.example
+*.keystore
+*.jks
+*.pem
+*.sqlite
+*.db
+locket.env
+locket.toml
+
+# Local secret stores and SQLite sidecars
+.secrets/
+.sync_secrets/
+*.sqlite3-wal
+*.sqlite3-shm

@@ -1,0 +1,106 @@
+/* Native navigation owns back. The mobile reader keeps its timeline visible. */
+.mobile-chats {
+  display: contents;
+}
+.mobile-chats > .back,
+.mobile-chats .author .axis,
+.mobile-chats[data-admin="false"] > .chat-create,
+.mobile-chats[data-edit="false"] .chat-config {
+  display: none;
+}
+.mobile-chats > h1 {
+  margin-bottom: 16px;
+}
+#app .chat-row .summary strong > span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#app .chat-row .summary strong {
+  margin-right: 0;
+}
+#app .chat-row .summary strong small {
+  margin-left: 4px;
+}
+#app .chat-row .chat-tag {
+  max-width: 100%;
+}
+#app .chat-detail .chat-session {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+#app .chat-detail .turn p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+#app .chat-detail mark {
+  scroll-margin-block: 90px;
+  background: #ffe69a;
+  color: var(--ink);
+}
+#app .chat-filters .filters {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+#app .mobile-chats .bundle > .flex > button:first-child {
+  max-width: calc(100% - 80px);
+}
+#app .mobile-chats .bundle .link {
+  flex: none;
+}
+#app .mobile-chats .chat-tag {
+  max-width: 100%;
+}
+#app .mobile-chats .chat-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 128px;
+}
+
+#app .body > .source .chat-tag {
+  --c: var(--blue);
+  max-width: 100%;
+}
+#app .chat-row:has(> .contextBtn) .summary strong {
+  margin-right: 32px;
+}
+#app .chat-row .summary em {
+  margin-inline-start: 6px;
+}
+
+#app .home > .homeAI {
+  --blue: var(--library);
+}
+#app .home > .homeActivity {
+  --blue: var(--audio);
+}
+#app .home > section:only-child {
+  grid-column: 1 / -1;
+}
+#app[data-todo-read="false"] .mobile-chats .progress,
+#app[data-owner="false"]
+  :is(
+    .scene-result .row,
+    .recognition-state,
+    .recording-controls .row button:not(:first-child),
+    .recording-controls .row small + button
+  ) {
+  display: none;
+}
+#app .hiddenRows .line span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#app .hiddenRows .line button {
+  flex: none;
+}
+#app select.projectFilter {
+  max-width: 100%;
+  margin-bottom: 12px;
+}
+#app .agenda:has(> [role="alert"]) > .empty,
+#app .agenda:has(> [role="status"]) > .empty:not([role]) {
+  display: none;
+}
+#app[data-todo-write="false"] .home > .homeActivity:first-child h2 button {
+  display: inline-flex;
+}

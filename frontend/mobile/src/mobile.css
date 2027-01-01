@@ -1,0 +1,1888 @@
+/* v13 touch layout */
+:root {
+  --vh: 100dvh;
+  --vy: 0px;
+  --safe: env(safe-area-inset-bottom, 0px);
+}
+body {
+  overflow: hidden;
+  overscroll-behavior-y: contain;
+}
+#app {
+  height: var(--vh);
+  position: fixed;
+  inset: var(--vy) env(safe-area-inset-right) auto env(safe-area-inset-left);
+  padding-top: env(safe-area-inset-top);
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+}
+#app *,
+dialog * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#app header {
+  overflow: auto;
+  scrollbar-width: none;
+  gap: 14px;
+  padding: 16px 12px calc(14px + var(--safe));
+}
+header .allButton {
+  width: 100%;
+  justify-content: flex-start;
+}
+#app main {
+  overscroll-behavior: contain;
+  padding-bottom: var(--safe);
+  scroll-padding: 12px;
+}
+#app .body {
+  max-width: 1580px;
+  margin: auto;
+  padding: 22px clamp(18px, 2.5vw, 36px) 36px;
+}
+#app .top {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+  min-height: 44px;
+}
+#app .tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+#app .tools .search {
+  min-width: 0;
+}
+#app .top h1 {
+  font-size: 25px;
+  line-height: 1.3;
+  flex: 1 1 auto;
+}
+#app h1 small {
+  font-size: 14px;
+}
+#app .body > h1 {
+  margin-bottom: 16px;
+}
+#app .home,
+.split,
+.duo,
+.columns {
+  align-items: start;
+  gap: 16px;
+}
+#app .home > section {
+  min-width: 0;
+}
+#app .home .task,
+#app .task {
+  padding: 6px 10px;
+  gap: 8px;
+}
+#app .task input {
+  flex: none;
+  width: 21px;
+  height: 21px;
+}
+#app .tasktext {
+  flex: 1;
+  white-space: normal;
+  min-height: 46px;
+}
+#app .tasktext span {
+  white-space: normal;
+  font-size: 15px;
+}
+#app .row {
+  padding: 0 38px 0 0;
+}
+#app .row .entry {
+  padding: 14px 6px 14px 12px;
+  gap: 9px;
+  width: 100%;
+}
+#app .summary strong {
+  white-space: normal;
+  display: block;
+  padding: 0;
+}
+#app .summary {
+  padding: 0;
+}
+#app .summary small {
+  display: inline-block;
+}
+#app .row .date,
+#app .row .plain,
+#app .row .projectlink {
+  position: static;
+  margin: -6px 0 8px 54px;
+  display: inline-flex;
+  max-width: calc(100% - 55px);
+}
+#app .row .projectlink {
+  padding: 0 0 0 4px;
+  min-height: 36px;
+}
+#app .row .date {
+  margin-bottom: 11px;
+}
+#app .hideRow,
+#app .event:has(> .contextBtn) {
+  padding: 0 40px 0 0;
+}
+#app .event > .task {
+  flex: 1;
+}
+#app .hideItem {
+  display: none;
+}
+#app .contextBtn {
+  min-width: 38px;
+  min-height: 44px;
+  flex: none;
+  padding: 0;
+  font-size: 13px;
+  color: #63758e;
+  letter-spacing: 1px;
+}
+:is(.row, .event, .hideRow, .personCard) > .contextBtn {
+  position: absolute;
+  right: 0;
+  top: 6px;
+  z-index: 2;
+}
+#app .personCard > .contextBtn {
+  right: 6px;
+  top: auto;
+  bottom: 4px;
+}
+#app .personCard {
+  padding-bottom: 46px;
+}
+#app .personCard .uses {
+  flex-wrap: wrap;
+}
+
+#app .home h2 {
+  padding: 10px 12px;
+  gap: 7px;
+}
+#app .home h2 > a,
+#app .home h2 > button {
+  min-height: 40px;
+}
+#app .home h2 .link {
+  margin-left: auto;
+}
+#app .more {
+  min-height: 46px;
+}
+#app .gear,
+#app .square,
+#app .axis,
+#app .backArrow,
+#app .dayAdd,
+#app .primary,
+#app .filters button,
+.line,
+.jumpToday,
+dialog button,
+dialog a[data-a],
+.mobileMenu > a {
+  min-height: 44px;
+}
+#app .square,
+#app .backArrow,
+#app .dayAdd,
+dialog .square {
+  min-width: 44px;
+}
+#app .line,
+dialog .line {
+  white-space: normal;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+#app .line > div:first-child,
+dialog .line > div:first-child {
+  flex: 1 1 52%;
+}
+#app .toggle,
+dialog .toggle {
+  flex: none;
+  min-width: 44px;
+}
+#app .line > .toggle,
+dialog .line > .toggle {
+  margin-left: auto;
+}
+#app
+  :is(.flex, .author, .recHead, .recHead > div, .netOp, .ops, .toolbar, .tools),
+dialog :is(.flex, .roles, .ops, footer, .inline) {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+#app .filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+#app .filters > * {
+  white-space: normal;
+}
+#app .journal {
+  grid-template-columns: minmax(0, 1fr) minmax(276px, 30%);
+  gap: 12px;
+}
+#app .agenda {
+  height: calc(var(--vh) - 195px);
+  max-height: none;
+  min-height: 280px;
+  overflow: auto;
+}
+#app .calendar,
+dialog .calendar {
+  display: block;
+  position: static;
+  max-width: 100%;
+  width: auto;
+}
+:is(#app, dialog) .calendar button {
+  min-height: 42px;
+  padding: 0;
+}
+:is(#app, dialog) .calHead select {
+  padding: 4px 0;
+  width: auto;
+  min-height: 44px;
+}
+#app .event {
+  gap: 8px;
+}
+#app .audioNotice #audioIssues {
+  display: none;
+}
+.issueBtn {
+  color: var(--blue);
+  padding: 5px;
+}
+.mobileTop,
+.phoneNav,
+.calToggle {
+  display: none;
+}
+.captureRow,
+.freshConnect {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.captureRow .link {
+  min-height: 44px;
+}
+.livePill {
+  position: absolute;
+  bottom: calc(var(--safe) + 18px);
+  right: 24px;
+  background: #a63522;
+  color: white;
+  min-height: 44px;
+  box-shadow: 0 4px 14px #70281529;
+  border-radius: 26px;
+  padding: 8px 17px;
+  z-index: 8;
+}
+#app.onlyMic {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+}
+.onlyMic header {
+  display: none;
+}
+.onlyMic h1 {
+  margin: 38px 0 14px;
+}
+.onlyMic p {
+  margin: 12px 0 24px;
+}
+.simPlayer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--tint);
+  border-radius: 12px;
+  padding: 6px 10px;
+  margin-block: 12px;
+}
+.simPlayer input[type="range"] {
+  flex: 1;
+  padding: 0;
+  accent-color: var(--blue);
+  min-height: 44px;
+}
+.simPlayer button,
+.simPlayer small {
+  flex: none;
+}
+.capture {
+  text-align: center;
+  padding: 12px;
+}
+.capture > .timer {
+  display: block;
+  font-size: 42px;
+  margin: 16px;
+}
+.waves {
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.waves i {
+  background: #cf6447;
+  width: 3px;
+  border-radius: 4px;
+}
+.motion i {
+  animation: waveMove 0.6s ease-in-out infinite alternate;
+}
+@keyframes waveMove {
+  to {
+    transform: scaleY(0.25);
+  }
+}
+dialog[open] {
+  max-height: calc(var(--vh) - 32px - env(safe-area-inset-top));
+  max-width: calc(100vw - 36px);
+  padding: 0 22px 22px;
+  overscroll-behavior: contain;
+  overflow: auto;
+  scroll-padding: 68px 0 72px;
+}
+dialog > .flex:first-child {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  background: white;
+  margin: 0 0 10px;
+  min-height: 62px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+}
+dialog #dt {
+  flex: 1;
+  margin: 0;
+  text-wrap: balance;
+}
+dialog footer {
+  background: white;
+  bottom: 0;
+  position: sticky;
+  z-index: 6;
+  padding-block: 10px;
+}
+dialog input:not([type="checkbox"], [type="radio"]),
+dialog textarea,
+dialog select,
+main select {
+  font-size: 16px;
+  max-width: 100%;
+  min-height: 44px;
+}
+dialog :is(.grantFields, .grantSide) {
+  max-height: none;
+  overflow: visible;
+}
+dialog .grantSide {
+  position: static;
+}
+dialog form,
+dialog .settings {
+  max-width: 100%;
+}
+dialog summary,
+main summary {
+  line-height: 1.6;
+  padding-block: 11px;
+}
+dialog .mobileMenu > a,
+.moduleRow,
+.moduleRow > a {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+}
+.moduleRow {
+  border-bottom: 1px solid var(--line);
+}
+.moduleRow > strong {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.moduleRow > :is(button, span) {
+  min-width: 44px;
+  flex: none;
+}
+.mobileMenu h3 {
+  margin: 18px 0 8px;
+}
+.mobileMenu .switch button {
+  flex: 1;
+}
+.miniPage {
+  pointer-events: none;
+  overflow: hidden;
+  max-height: 52vh;
+  mask-image: linear-gradient(#000 85%, transparent);
+}
+.miniPage .body {
+  padding: 6px;
+}
+.miniPage .top {
+  display: none;
+}
+.miniPage .body > div {
+  display: block;
+}
+#status {
+  max-width: calc(100vw - 28px);
+  white-space: normal;
+  bottom: calc(92px + var(--safe));
+}
+@media (min-width: 1100px) {
+  #app.A {
+    grid-template-columns: 214px minmax(0, 1fr);
+  }
+  #app .home.three {
+    grid-template-columns: minmax(0, 1.08fr) minmax(0, 1.42fr) minmax(0, 0.9fr);
+  }
+  #app .home.three > section {
+    grid-column: auto;
+  }
+  #app .clips {
+    display: block;
+  }
+  #app header nav a[data-a] {
+    min-height: 44px;
+  }
+  #app .networkLayout {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  }
+}
+@media (max-width: 1099px) and (min-width: 720px) {
+  #app.A {
+    grid-template-columns: 90px minmax(0, 1fr);
+  }
+  #app header {
+    padding: 12px 6px;
+    gap: 8px;
+  }
+  #app header .brand {
+    justify-content: center;
+  }
+  #app
+    header
+    :is(
+      .brand span,
+      .brand b,
+      .sample,
+      .move small,
+      .instance div,
+      .instance svg:last-child,
+      .move i,
+      .updateBadge
+    ) {
+    display: none;
+  }
+  #app header :is(nav a[data-a], .allButton, .instance) {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    text-align: center;
+    gap: 3px;
+    font-size: 12px;
+    padding: 6px 1px;
+    margin: 0;
+    min-height: 60px;
+    height: auto;
+    line-height: 1.25;
+    white-space: normal;
+  }
+  #app header nav {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  #app header .allButton,
+  #app header .instance {
+    flex: none;
+  }
+  #app .three,
+  #app .columns,
+  #app .duo,
+  #app .split:not(.journal),
+  #app .networkLayout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  #app .three > section:nth-child(3) {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  #app .three > section:nth-child(2) {
+    grid-row: 1/3;
+    grid-column: 2;
+  }
+  #app .three {
+    grid-template-rows: auto 1fr;
+  }
+  #app .clips {
+    display: block;
+  }
+  #app .split:has(article) {
+    grid-template-columns: minmax(0, 1.5fr) minmax(235px, 1fr);
+  }
+  #app .body {
+    padding: 18px 16px 36px;
+  }
+  #app .tasktext small {
+    flex-shrink: 0;
+  }
+  #app .top .search {
+    font-size: 0;
+    gap: 0;
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+  }
+  #app .top kbd {
+    display: none;
+  }
+  #app .top .search svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+@media (max-width: 900px) {
+  dialog.grant .grantLayout {
+    grid-template-columns: 1fr;
+  }
+  dialog.grant .grantSide {
+    max-height: none;
+    overflow: visible;
+  }
+  #app .networkLayout,
+  #app .split:has(article) {
+    grid-template-columns: 1fr;
+  }
+  #app .notes {
+    grid-template-columns: 1fr 1fr;
+  }
+  #app .ruleColumns {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 719px) {
+  #app.A {
+    display: flex;
+    flex-direction: column;
+  }
+  #app > header {
+    display: none;
+  }
+  #app main {
+    flex: 1;
+    min-height: 0;
+    padding-bottom: 0;
+    overflow-y: auto;
+  }
+  #app .body,
+  #app .body:has(.backArrow) {
+    padding: 0 14px 28px;
+  }
+  #app .mobileTop {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 9px 2px;
+  }
+  .mobileTop :is(a, button) {
+    min-height: 44px;
+    min-width: 44px;
+    gap: 6px;
+    color: var(--ink);
+  }
+  .mobileTop .mobileBrand {
+    padding: 0 4px;
+  }
+  .mobileBrand b {
+    font-size: 17px;
+    margin-right: 3px;
+  }
+  .mobileBrand span {
+    font-size: 13px;
+    color: var(--muted);
+    max-width: 34vw;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #app .phoneNav {
+    display: flex;
+    align-items: stretch;
+    flex: none;
+    gap: 2px;
+    background: white;
+    border-top: 1px solid var(--line);
+    padding: 5px 5px calc(5px + var(--safe));
+  }
+  #app .phoneNav :is(a[data-a], button) {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 5px 0;
+    min-height: 54px;
+    height: auto;
+    margin: 0;
+    gap: 3px;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 530;
+    line-height: 1.3;
+    border-radius: 16px;
+  }
+  #app .phoneNav .active {
+    background: var(--active);
+    color: var(--blue);
+    font-weight: 650;
+  }
+  #app .phoneNav .active svg {
+    stroke-width: 2.25;
+  }
+  #app .top,
+  #app .body:has(.backArrow) .top {
+    margin: 2px 0 13px;
+    gap: 2px;
+    flex-wrap: nowrap;
+  }
+  #app .top h1 {
+    font-size: 22px;
+  }
+  #app .top h1 small {
+    display: block;
+    margin: 4px 0 0;
+    font-size: 13px;
+    letter-spacing: 0;
+  }
+  #app .top .tools {
+    gap: 0;
+    flex-shrink: 0;
+    max-width: 66%;
+  }
+  #app .tools .search {
+    display: none;
+  }
+  #app .tools :is(.gear, .connectBtn) {
+    font-size: 0;
+    gap: 0;
+    min-width: 42px;
+    padding: 0;
+    justify-content: center;
+  }
+  #app .tools .gear svg,
+  #app .tools .connectBtn svg {
+    width: 20px;
+    height: 20px;
+  }
+  #app .tools .connectBtn {
+    border-radius: 50%;
+    width: 42px;
+    height: 42px;
+  }
+  #app .top .backArrow {
+    margin-left: -10px;
+  }
+  #app .home,
+  #app .split,
+  #app .columns,
+  #app .duo,
+  #app .generic,
+  #app .ruleColumns,
+  #app .notes,
+  #app .networkLayout,
+  #app .cards,
+  #app .journal {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    align-items: stretch;
+  }
+  #app .home > section {
+    width: 100%;
+  }
+  #app .home > section:first-child .tasktext em {
+    display: none;
+  }
+  #app .home .tasktext {
+    gap: 9px;
+  }
+  #app .scroll {
+    max-height: none;
+    overflow: visible;
+  }
+  #app .clips {
+    display: block;
+  }
+  #app .body .calendar {
+    display: none;
+  }
+  #app .calToggle {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    padding: 9px 12px;
+    min-height: 44px;
+    background: var(--tint);
+    color: var(--blue);
+    font-weight: 550;
+  }
+  #app .journal .agenda {
+    height: calc(var(--vh) - 310px - var(--safe));
+    min-height: 280px;
+    padding: 4px 8px 76px;
+    overflow: auto;
+  }
+  #app .toolbar {
+    margin-bottom: 10px;
+  }
+  #app .event time {
+    flex: none;
+    width: 44px;
+  }
+  #app .agenda .task {
+    padding: 6px 0;
+  }
+  #app .agenda .tasktext {
+    flex-direction: column;
+    align-items: start;
+    gap: 1px;
+  }
+  #app .event .line {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  #app .event .line > div {
+    flex: 1;
+  }
+  #app .event .line > svg:last-child {
+    display: none;
+  }
+  #app .line {
+    padding: 12px 6px;
+  }
+  #app .box {
+    max-width: 100%;
+  }
+  #app .turn {
+    gap: 8px;
+  }
+  #app .turn time {
+    width: 40px;
+    flex: none;
+  }
+  #app .settings,
+  .home > section {
+    border-radius: 16px;
+  }
+  #app .grid {
+    grid-template-columns: 1fr 74px 52px;
+  }
+  #app .scopeLine {
+    grid-template-columns: 1fr auto;
+  }
+  #app .scopeShortcut {
+    grid-row: 2;
+    grid-column: 1;
+  }
+  #app .scopeLine .toggle {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  #app .manualSetup,
+  .netRow,
+  .recHead,
+  .asrPicker,
+  .typeGrid {
+    flex-wrap: wrap;
+  }
+  #app .livePill {
+    bottom: calc(74px + var(--safe));
+  }
+  dialog[open],
+  dialog.grant[open],
+  dialog.wide[open] {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    max-width: 100%;
+    max-height: calc(var(--vh) - env(safe-area-inset-top) - 10px);
+    margin: 0;
+    padding: 0 16px calc(14px + var(--safe));
+    border-radius: 21px 21px 0 0;
+  }
+  dialog[open]:has(#q) {
+    height: calc(var(--vh) - env(safe-area-inset-top) - 10px);
+  }
+  dialog #hits {
+    max-height: none;
+  }
+  dialog .find {
+    position: sticky;
+    top: 62px;
+    background: white;
+    z-index: 6;
+    gap: 6px;
+  }
+  dialog .find input {
+    flex: 1;
+  }
+  dialog .find select {
+    width: 92px;
+  }
+  dialog :is(.picks, .extras, .grantLayout, .typeGrid),
+  dialog.wide .picks {
+    grid-template-columns: 1fr;
+  }
+  dialog .grantFields {
+    overflow: visible;
+    max-height: none;
+    padding: 0;
+  }
+  dialog .matrix {
+    grid-template-columns: minmax(0, 1fr) 46px 46px;
+  }
+  dialog .grantSide {
+    max-height: none;
+    overflow: visible;
+  }
+  dialog > .flex:first-child {
+    margin-top: 0;
+  }
+  dialog .calendar {
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+  }
+  dialog .calendar > div {
+    grid-template-columns: repeat(7, 1fr);
+  }
+  dialog .calendar > div.calHead {
+    display: flex;
+  }
+}
+@media (max-width: 370px) {
+  #app .home > section > h2 {
+    font-size: 16px;
+  }
+  #app .tools :is(.gear, .connectBtn) {
+    min-width: 38px;
+  }
+  #app .body {
+    padding-inline: 10px;
+  }
+  #app .top h1 {
+    font-size: 20px;
+  }
+  #app .event time {
+    width: 38px;
+    font-size: 12px;
+  }
+  #app .event {
+    gap: 3px;
+  }
+}
+.expandTodos {
+  display: none;
+}
+#app .stamp {
+  min-width: 39px;
+  flex: none;
+  white-space: nowrap;
+  align-items: center;
+}
+#app .row .entry {
+  gap: 8px;
+  padding-left: 8px;
+}
+#app .row .date,
+#app .row .projectlink,
+#app .row > .plain {
+  margin-left: 55px;
+}
+#app .tasktext small {
+  white-space: nowrap;
+  flex: none;
+}
+#app .home .tasktext small {
+  font-size: 13px;
+}
+#app .mobileBrand img {
+  border-radius: 9px;
+}
+@media (max-width: 719px) {
+  #app
+    .home
+    section:first-child
+    .box:not(.expanded)
+    > .task:nth-of-type(n + 4) {
+    display: none;
+  }
+  #app .home .box:has(.expandTodos) {
+    display: flex;
+    flex-direction: column;
+  }
+  #app .expandTodos {
+    display: flex;
+    order: 1;
+    color: var(--blue);
+    min-height: 44px;
+    font-size: 14px;
+    justify-content: center;
+  }
+  #app .box:has(.expandTodos) > .more {
+    order: 2;
+    border-top: 1px solid var(--line);
+  }
+  #app .home .tasktext {
+    padding-inline: 0;
+  }
+  #app .home .tasktext small {
+    min-width: 74px;
+  }
+}
+#app .home .box:has(.expandTodos) > .more {
+  border: 0;
+  margin-top: 0;
+}
+#app .task > .contextBtn {
+  margin-right: 0;
+}
+#app .body .tasktext small {
+  white-space: normal;
+}
+#app .home .tasktext small {
+  white-space: nowrap;
+}
+#app .event .task {
+  padding-right: 0;
+}
+#app .task input {
+  position: relative;
+  overflow: visible;
+}
+#app .task input::before {
+  content: "";
+  position: absolute;
+  inset: -11px;
+}
+#app .toggle,
+dialog .toggle {
+  position: relative;
+  overflow: visible;
+}
+.toggle::after {
+  content: "";
+  position: absolute;
+  inset: -11px 0;
+}
+@media (max-width: 719px) {
+  #app .home .box:has(.expandTodos) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  #app .home .box:has(.expandTodos) > .task {
+    grid-column: 1/-1;
+  }
+  #app .home .box:has(.expandTodos) > .more {
+    width: 100%;
+    margin: 0;
+    padding-inline: 2px;
+    justify-content: center;
+  }
+  #app .expandTodos {
+    padding-inline: 2px;
+  }
+  #app .top .tools {
+    gap: 4px;
+  }
+  #app .mobileTop img {
+    clip-path: inset(14% round 6px);
+    transform: scale(1.32);
+    margin-right: 1px;
+  }
+  dialog.grant > .flex:first-child {
+    padding-inline: 0;
+  }
+  dialog.grant .grantSide {
+    margin: 0 0 10px;
+  }
+  dialog.grant footer {
+    padding: 8px 0;
+    gap: 5px;
+    justify-content: space-between;
+  }
+  dialog.grant footer :is(button, a) {
+    font-size: 14px;
+    padding: 5px;
+    flex: auto;
+    margin: 0;
+  }
+  dialog .grantFields label {
+    min-height: 40px;
+  }
+  dialog .inline {
+    align-items: center;
+  }
+  dialog input[type="checkbox"] {
+    width: 19px;
+    height: 19px;
+  }
+}
+.allButton.hasUpdates {
+  position: relative;
+}
+.allButton.hasUpdates:after,
+#app header .lower [data-a="system"]:has(.updateBadge):after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  right: 18%;
+  height: 7px;
+  width: 7px;
+  background: #d67320;
+  border-radius: 50%;
+}
+#app header .lower [data-a="system"] {
+  position: relative;
+}
+@media (min-width: 1100px) {
+  #app header .lower [data-a="system"]:has(.updateBadge):after {
+    display: none;
+  }
+}
+@media (max-width: 719px) {
+  #app .tools .connectBtn {
+    min-width: 67px;
+    border-radius: 11px;
+    font-size: 14px;
+    gap: 2px;
+  }
+  #app .tools .connectBtn svg {
+    width: 15px;
+  }
+  #app .tools .gear {
+    border-radius: 11px;
+  }
+  #app .body .home .tasktext small {
+    min-width: 76px;
+  }
+  #app .home .box:has(.expandTodos) > .more {
+    font-size: 14px;
+  }
+  #app main {
+    scroll-padding-bottom: 82px;
+  }
+}
+dialog .miniPage .top,
+dialog .miniPage .hideItem {
+  display: none;
+}
+dialog .miniPage .body {
+  padding: 5px;
+}
+dialog .miniPage .body .agenda {
+  padding: 6px;
+}
+dialog .miniPage .body .home {
+  display: block;
+}
+#app .home .tasktext span {
+  line-height: 1.55;
+}
+#app .line > .link,
+#app .link:not(.more),
+#app .line > .danger,
+#app .seek,
+#app .issueBtn {
+  min-height: 44px;
+}
+#app .issueBtn {
+  min-width: 40px;
+}
+@media (max-height: 520px) and (max-width: 719px) {
+  #app .phoneNav :is(a[data-a], button) {
+    flex-direction: row;
+    gap: 4px;
+    min-height: 44px;
+  }
+  #app .phoneNav {
+    padding-block: 1px var(--safe);
+  }
+  #app:has(main input:focus) .phoneNav {
+    display: none;
+  }
+}
+#app .turn time {
+  min-width: 46px;
+  white-space: nowrap;
+  padding-right: 10px;
+}
+#app .event time {
+  white-space: nowrap;
+  padding-right: 6px;
+}
+@media (min-width: 720px) and (max-width: 1099px) {
+  #app .home,
+  #app .notes {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #app .home .tasktext {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  #app .home .tasktext span {
+    flex: auto;
+  }
+  #app .home .task {
+    padding-block: 4px;
+  }
+  #app .home .tasktext small {
+    font-size: 12px;
+  }
+}
+@media (min-width: 1100px) and (max-width: 1279px) {
+  #app .home .tasktext {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  #app .home .tasktext span {
+    flex: auto;
+  }
+}
+@media (max-width: 719px) {
+  dialog.grant[open] {
+    padding-bottom: 0;
+  }
+  dialog.grant[open] form > footer {
+    padding-bottom: calc(9px + var(--safe));
+  }
+  #app .top .back {
+    min-height: 44px;
+    margin: 0;
+  }
+  #app .turn {
+    gap: 12px;
+  }
+}
+@media (pointer: coarse) {
+  #app kbd {
+    display: none;
+  }
+}
+
+/* Review 14 — compact visual controls with independent hit areas. */
+#app .top .gear,
+#app .top .backArrow,
+#app .top .issueBubble,
+#app .dayAdd {
+  min-height: 44px;
+  min-width: 44px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: none;
+  position: relative;
+  color: var(--blue);
+  justify-content: center;
+}
+#app .top .gear svg,
+#app .top .backArrow svg {
+  width: 19px;
+  height: 19px;
+}
+#app .top .issueBubble {
+  color: white;
+  font-size: 13px;
+  font-weight: 650;
+  background: radial-gradient(
+    circle closest-side,
+    var(--audio) 52%,
+    transparent 55%
+  );
+}
+#app .top .gear:active,
+#app .dayAdd:active {
+  background: #ffffff9e;
+}
+#app .top .tools {
+  gap: 0;
+}
+#app .top .backArrow {
+  margin-inline: -10px 0;
+}
+#app .canHide {
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+#app .canHide:not(:has(> .contextBtn)) > .hideItem:not(:focus-visible) {
+  display: flex;
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  min-height: 0;
+  min-width: 0;
+  padding: 0;
+  pointer-events: none;
+}
+#app .canHide .hideItem:focus-visible {
+  display: flex;
+  opacity: 1;
+}
+#app .personCard.canHide {
+  padding-bottom: 18px;
+}
+#app .row.canHide:not(:has(.contextBtn)),
+#app .hideRow.canHide,
+#app .event.canHide:not(:has(.contextBtn)) {
+  padding-right: 4px;
+}
+#status:not(:empty) {
+  pointer-events: auto;
+  z-index: 80;
+  bottom: calc(84px + var(--safe));
+  max-width: 92%;
+  width: max-content;
+}
+#status .undo {
+  margin-left: 12px;
+  color: #bfdbff;
+  font-weight: 650;
+  padding-block: 4px;
+}
+#app .agenda h3[data-date] {
+  padding: 0 9px 0 12px;
+  height: 34px;
+  min-height: 34px;
+  font-size: 14px;
+  color: var(--ink);
+  font-weight: 550;
+}
+#app .agenda .dayAdd {
+  margin-right: -6px;
+  background: none;
+  color: var(--blue);
+}
+#app .agenda h3.focusedDay {
+  background: var(--active);
+  color: var(--blue);
+}
+#app .agenda {
+  overscroll-behavior: contain;
+  position: relative;
+}
+#app .agenda .pullMore {
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  position: absolute;
+  clip-path: inset(50%);
+  padding: 0;
+}
+#app .agenda .pullMore:focus-visible {
+  position: static;
+  clip-path: none;
+  width: 100%;
+  height: 44px;
+}
+#app .agenda[data-pull]::before {
+  content: attr(data-pull);
+  display: block;
+  font-size: 13px;
+  text-align: center;
+  color: var(--blue);
+  padding: 10px;
+}
+#app .toolbar {
+  justify-content: space-between;
+  align-items: center;
+}
+#app .recGrid {
+  display: grid;
+  grid-template-columns: 1fr 1.35fr;
+}
+#app .recGrid > section {
+  grid-column: 2;
+  grid-row: 1/3;
+}
+#app .recGrid > aside {
+  grid-column: 1;
+}
+#app .moreLayout {
+  max-width: 680px;
+}
+#app .mobileMenu > button > svg:first-child + svg:last-child {
+  margin-left: auto;
+}
+#app .mobileMenu {
+  padding: 8px 12px;
+}
+#app .mobileMenu > a,
+#app .mobileMenu > button:not(.toggle) {
+  width: 100%;
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  min-height: 48px;
+  gap: 8px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+#app .mobileMenu > a small {
+  margin-left: auto;
+}
+#app .mobileMenu .switch button {
+  min-height: 42px;
+}
+#app .mobileMenu .menuHead,
+#app .mobileMenu .moduleRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px 82px;
+  gap: 2px;
+  align-items: center;
+  text-align: center;
+}
+#app .menuHead {
+  font-size: 13px;
+  color: var(--muted);
+  min-height: 40px;
+  border-bottom: 1px solid var(--line);
+}
+#app .menuHead b {
+  text-align: left;
+  padding-left: 4px;
+}
+#app .moduleRow > a {
+  padding-inline: 4px;
+  font-size: 15px;
+  gap: 8px;
+  min-height: 50px;
+}
+#app .moduleRow > .toggle {
+  margin: auto;
+  width: 40px;
+  min-width: 40px;
+  height: 23px;
+  min-height: 23px;
+}
+#app .moduleRow .dockCheck {
+  width: 44px;
+  height: 44px;
+  margin: auto;
+}
+.dockCheck svg {
+  border: 1.5px solid #96a7bc;
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
+  color: transparent;
+}
+.dockCheck[aria-checked="true"] svg {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: white;
+  stroke-width: 2.6;
+}
+.editFoot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.agentTarget {
+  padding: 10px 12px;
+  background: var(--tint);
+  border-radius: 12px;
+  margin-top: 12px;
+}
+.agentTarget small {
+  display: block;
+  margin-top: 4px;
+}
+@media (min-width: 720px) {
+  #app .top .gear {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (max-width: 880px) {
+  #app .recGrid {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+@media (max-width: 719px) {
+  #app .body,
+  #app .body:has(.backArrow) {
+    padding: 0 8px 24px;
+  }
+  #app .mobileTop {
+    padding: 4px 7px 0;
+  }
+  #app .top,
+  #app .body:has(.backArrow) .top {
+    padding: 0 5px;
+    margin-bottom: 8px;
+  }
+  #app .top .gear {
+    font-size: 0;
+  }
+  #app .top .tools {
+    margin-right: -7px;
+  }
+  #app .top h1 {
+    font-size: 21px;
+  }
+  #app .toolbar .filters {
+    gap: 0;
+  }
+  #app .toolbar .calToggle {
+    margin-left: auto;
+    width: auto;
+    min-height: 44px;
+    font-size: 14px;
+    padding: 0 6px;
+    gap: 4px;
+    background: none;
+  }
+  #app .toolbar .calToggle svg:first-child {
+    display: none;
+  }
+  #app .journal .agenda {
+    height: calc(var(--vh) - 246px - var(--safe));
+    padding: 5px 6px 76px;
+  }
+  #app .home .task {
+    padding-block: 3px;
+    gap: 10px;
+  }
+  #app .home .tasktext {
+    min-height: 44px;
+  }
+  #app .mobileMenu h3 {
+    margin-top: 12px;
+  }
+  #app .top .backArrow {
+    margin-right: 0;
+  }
+}
+@media (max-width: 360px) {
+  #app .mobileMenu .menuHead,
+  #app .mobileMenu .moduleRow {
+    grid-template-columns: minmax(0, 1fr) 84px 66px;
+  }
+  #app .moduleRow > a {
+    font-size: 14px;
+    gap: 5px;
+  }
+  #app .toolbar .calToggle {
+    font-size: 13px;
+    padding: 0;
+  }
+  #app .toolbar .filters button {
+    font-size: 13px;
+    padding: 0 5px;
+  }
+}
+
+.scopeNote {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #24578c;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.scopeNote svg {
+  flex: none;
+}
+.scopeNote.local {
+  color: #156454;
+}
+#app .body > .scopeNote {
+  position: sticky;
+  top: 4px;
+  z-index: 9;
+  margin: -6px 0 12px;
+  width: fit-content;
+  max-width: 100%;
+  background: #f2f7ff;
+  border: 1px solid #cddff5;
+  box-shadow: 0 2px 6px #1932470c;
+  padding: 6px 11px;
+  border-radius: 16px;
+}
+#app .body > .scopeNote.local {
+  background: #edf9f5;
+  border-color: #c2e6db;
+}
+#app main:has(.scopeNote) {
+  scroll-padding-top: 50px;
+}
+dialog .sheetTitle {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 0;
+}
+dialog .sheetTitle .scopeNote {
+  margin-top: 4px;
+}
+dialog[open]:has(.sheetTitle) {
+  scroll-padding-top: 90px;
+}
+@media (max-width: 380px) {
+  .scopeNote {
+    font-size: 12px;
+  }
+}
+#app .centerChoice {
+  width: 100%;
+  text-align: left;
+  padding: 12px;
+  gap: 12px;
+  justify-content: flex-start;
+  border-radius: 13px;
+}
+.centerChoice span {
+  flex: 1;
+  font-weight: 600;
+}
+.centerChoice span small {
+  display: block;
+  margin-top: 4px;
+  font-weight: 400;
+}
+#app .selected.centerChoice {
+  background: #edf5ff;
+  color: #1e559e;
+}
+.chosenCenter,
+.recTarget,
+.recControls,
+.micTop {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.chosenCenter {
+  color: #1e559e;
+}
+.centerHint {
+  font-size: 13px;
+  margin: 12px 4px 4px;
+  color: var(--muted);
+}
+#app.onlyMic {
+  padding: env(safe-area-inset-top) 0 0;
+  display: block;
+}
+#app.onlyMic main {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(170deg, #eaf1fb, #fafbfe 34%, #f4f6fb);
+  padding: 0 14px calc(12px + var(--safe));
+  text-align: center;
+}
+.micShell {
+  max-width: 490px;
+  margin: auto;
+}
+.micTop {
+  padding: 10px 0 14px;
+  gap: 10px;
+}
+.micTop h1 {
+  font-size: 20px;
+  margin: 0;
+}
+.micTop #feedback {
+  margin-left: auto;
+}
+.onlyMic .capture,
+.voiceEnroll {
+  border: 1px solid #e5e9f0;
+  background: white;
+  border-radius: 22px;
+  box-shadow: 0 5px 20px #273f6907;
+}
+.capture {
+  padding: 8px 2px;
+  text-align: center;
+}
+.onlyMic .capture {
+  padding: 18px 16px 6px;
+}
+.recTarget {
+  overflow-wrap: anywhere;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 600;
+}
+.recTarget small {
+  color: #0d7057;
+  background: #e2f6ec;
+  padding: 3px 8px;
+  border-radius: 14px;
+  font-size: 12px;
+}
+.recTarget.down small {
+  background: #fff2da;
+  color: #985000;
+}
+.recState {
+  margin: 24px 0 0;
+  color: #627085;
+  font-size: 14px;
+}
+.capture > .timer {
+  font-size: clamp(42px, 12vw, 58px);
+  line-height: 1.15;
+  margin: 4px 0 10px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -1px;
+}
+.capture .waves i {
+  background: #bd3b46;
+}
+.waves:not(.motion) i {
+  background: #c3cede;
+}
+.streamLine {
+  margin: 12px auto 18px;
+  color: #186b58;
+  font-size: 14px;
+}
+.streamLine small {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  margin-top: 4px;
+  color: #52637b;
+}
+.streamLine.down {
+  color: #a25100;
+}
+.recControls {
+  justify-content: center;
+  gap: 10px;
+}
+.capture .recControls button {
+  flex: 1;
+  min-height: 52px;
+  border-radius: 28px;
+  font-weight: 600;
+  gap: 9px;
+}
+.capture .startRec {
+  background: #ba3042;
+  color: white;
+  max-width: 240px;
+}
+.capture .pauseRec {
+  background: #24344c;
+  color: white;
+}
+.capture .endRec {
+  background: #fcecef;
+  color: #b32839;
+}
+.pauseMark,
+.stopMark {
+  display: inline-block;
+  width: 13px;
+  height: 14px;
+  border-radius: 2px;
+}
+.pauseMark {
+  border-inline: 4px solid currentColor;
+}
+.stopMark {
+  background: currentColor;
+  height: 13px;
+}
+.capture .signal {
+  color: #64728a;
+  font-size: 13px;
+  min-height: 44px;
+}
+.capture .lastTake {
+  font-size: 13px;
+  margin: 0 0 10px;
+  color: #335478;
+}
+.voiceEnroll {
+  margin-top: 14px;
+  padding: 6px 16px;
+}
+.voiceEnroll .line {
+  border: 0;
+  width: 100%;
+  text-align: left;
+}
+.micPrivacy {
+  display: block;
+  margin: 14px 0 4px;
+}
+.collapseRec {
+  width: 100%;
+}
+#app .livePill {
+  display: flex;
+  padding: 3px;
+  align-items: center;
+  gap: 0;
+  background: #273750;
+  border: 1px solid #ffffff5e;
+  box-shadow: 0 4px 14px #26375135;
+  right: 14px;
+  z-index: 15;
+}
+#app .livePill button {
+  min-height: 44px;
+  min-width: 44px;
+  border-radius: 25px;
+  color: white;
+  gap: 0;
+}
+#app .livePill .recQuick {
+  background: #be3046;
+  padding: 0;
+}
+#app .livePill .recDetail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 10px 0 6px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.livePill small {
+  font-size: 11px;
+  color: white;
+  line-height: 14px;
+}
+#app:has(.livePill) main {
+  scroll-padding-bottom: 78px;
+}
+#app:has(.livePill) main .body {
+  padding-bottom: 88px;
+}
+@media (min-height: 800px) {
+  .micTop {
+    padding: 26px 0;
+  }
+  .onlyMic .capture {
+    padding: 30px 20px 12px;
+  }
+  .onlyMic .recState {
+    margin-top: 44px;
+  }
+  .onlyMic .streamLine {
+    margin: 24px auto;
+  }
+}
+@media (max-height: 620px) {
+  .recState {
+    margin-top: 10px;
+  }
+  .capture .waves {
+    height: 36px;
+  }
+  .streamLine {
+    margin: 6px 0 10px;
+  }
+  .micTop {
+    padding: 4px 0;
+  }
+  .onlyMic .capture {
+    padding-top: 10px;
+  }
+}
+#status:not(:has(button)) {
+  pointer-events: none;
+}
+#app .livePill,
+#app .livePill button {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+#app .livePill.leftDock {
+  right: auto;
+  left: calc(var(--railEdge, 0px) + 14px);
+}
+#app .livePill:active {
+  box-shadow: 0 5px 18px #27375050;
+}
+#app .mobileMenu .line > div {
+  flex: 1;
+  text-align: left;
+}
+#app .mobileMenu .line > svg {
+  margin-left: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .waves.motion i {
+    animation: none;
+  }
+}
+@media (min-width: 720px) {
+  #app .livePill {
+    --railEdge: 90px;
+  }
+}
+@media (min-width: 1100px) {
+  #app .livePill {
+    --railEdge: 214px;
+  }
+}

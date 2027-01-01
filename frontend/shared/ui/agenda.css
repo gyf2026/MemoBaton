@@ -1,0 +1,67 @@
+.todo-editor fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.todo-editor .clear-date {
+  display: flex;
+  align-items: baseline;
+  overflow-wrap: anywhere;
+}
+.todo-editor article {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 36vh;
+  overflow-y: auto;
+}
+.todo-editor select {
+  width: 100%;
+}
+.home .tasktext em {
+  max-width: 32%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.agenda .event time {
+  white-space: nowrap;
+  flex: none;
+}
+
+.voiceSuggestion {
+  display: grid;
+  gap: 8px;
+  padding: 14px 18px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--line);
+}
+.voiceSuggestion small { color: var(--muted); }
+.voiceSuggestion summary { cursor: pointer; font-size: 13px; color: var(--blue); }
+.voiceSuggestion .preset-row { display: flex; flex-wrap: wrap; gap: 12px; }
+.voiceSuggestion button.line { padding: 6px 10px; border-radius: 8px; background: var(--tint); }
+.voiceSuggestion fieldset, .voiceSuggestion label {
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.voiceSuggestion :is(input, textarea, select, audio) {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.voiceSuggestion .utter > div { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.voiceSuggestion .utter form { display: grid; gap: 8px; }
+.voiceSuggestion label { font-size: 13px; }
+.voiceSuggestion .utter .memoryBody { white-space: pre-wrap; }
+
+.agendaTools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.A .journal.taskJournal {grid-template-columns: minmax(0, 1fr)}

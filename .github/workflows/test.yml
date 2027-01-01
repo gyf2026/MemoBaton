@@ -1,0 +1,273 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 19 * * *'  # 03:17 Asia/Shanghai
+
+env:
+  MEMOBATON_DISABLE_AUTO_MODEL_DOWNLOAD: "1"
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.scope.outputs.rust }}
+      desktop: ${{ steps.scope.outputs.desktop }}
+      frontend: ${{ steps.scope.outputs.frontend }}
+      android: ${{ steps.scope.outputs.android }}
+      docker: ${{ steps.scope.outputs.docker }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          rust=false desktop=false frontend=false android=false docker=false full=false
+          if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            git diff --no-renames --name-only -z "$BASE" HEAD > "$RUNNER_TEMP/paths"
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                docs/*.md|README*.md|.kiro/*.md|rust/README.md|android/README.md|rust/desktop/README.md) ;;
+                rust/desktop/*) desktop=true ;;
+                rust/Dockerfile|rust/docker-compose.yml) docker=true ;;
+                rust/*|skills/*) rust=true docker=true desktop=true android=true ;;
+                frontend/shared/*) frontend=true rust=true desktop=true android=true docker=true ;;
+                frontend/web/*) frontend=true rust=true desktop=true android=true docker=true ;;
+                frontend/mobile/*) frontend=true android=true rust=true docker=true desktop=true ;;
+                android/*) android=true ;;
+                .github/workflows/test.yml|.github/workflows/release.yml|.github/workflows/web-package.yml) full=true ;;
+                *) full=true ;;
+              esac
+            done < "$RUNNER_TEMP/paths"
+          else
+            # Scheduled, manual and uncomparable runs exercise the full Rust stack.
+            full=true
+          fi
+          if $full; then
+            rust=true desktop=true frontend=true android=true docker=true
+          fi
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
+          echo "desktop=$desktop" >> "$GITHUB_OUTPUT"
+          echo "frontend=$frontend" >> "$GITHUB_OUTPUT"
+          echo "android=$android" >> "$GITHUB_OUTPUT"
+          echo "docker=$docker" >> "$GITHUB_OUTPUT"
+      - name: Check release documentation
+        run: |
+          python3 android/scripts/check_package.py android/app/libs/memophin-tsnet.aar
+          test -s THIRD_PARTY.txt
+          test -s README.md && test -s README.zh-CN.md
+          test -s rust/README.md && test -s android/README.md && test -s rust/desktop/README.md
+          for file in README.md README.zh-CN.md; do
+            grep -Fq 'rust/scripts/install-rust.sh' "$file"
+            grep -Fq 'rust/scripts/install-rust.ps1' "$file"
+          done
+
+  rust-core-and-server:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/web/package-lock.json
+      - uses: astral-sh/setup-uv@v10.4.2
+      - name: Build official web dist for recovery verification
+        run: |
+          npm --prefix frontend/web ci
+          npm --prefix frontend/web run build
+          npm --prefix frontend/mobile ci
+          npm --prefix frontend/mobile run build
+      - name: Rust unit and integration tests
+        working-directory: rust
+        run: |
+          cargo test --locked
+          cargo build --locked
+      - name: Handoff transport and MCP SDK tests
+        working-directory: rust
+        shell: bash
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          python3 scripts/test_handoff_transports.py
+          uv run --no-project --with mcp==2.3.0 python scripts/test_mcp_sdk.py
+      - name: Install both web interfaces on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $bundle = Join-Path $env:RUNNER_TEMP "server-bundle"
+          $prefix = Join-Path $env:RUNNER_TEMP "installed-server"
+          New-Item -ItemType Directory -Path $bundle | Out-Null
+          Copy-Item rust/target/debug/memobaton-server.exe $bundle
+          foreach ($ui in 'web', 'mobile') {
+            Copy-Item -Recurse "frontend/$ui/dist" "$bundle/$ui-dist"
+          }
+          ./rust/scripts/install-rust.ps1 -BundleDir $bundle -Prefix $prefix
+          foreach ($ui in 'web', 'mobile') {
+            if (!(Test-Path "$prefix/$ui-dist/index.html")) { throw "Missing $ui" }
+          }
+          if (!(Select-String -SimpleMatch 'MEMOBATON_MOBILE_DIR' "$prefix/run-memobaton-rust.ps1")) {
+            throw 'Launcher does not set the mobile directory'
+          }
+      - name: Install and recovery verification (Unix)
+        if: runner.os != 'Windows'
+        working-directory: rust
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            export MEMOBATON_TEST_RUNTIME="$RUNNER_TEMP/linux-runtime"
+            bash scripts/stage-linux-runtime.sh "$MEMOBATON_TEST_RUNTIME"
+          fi
+          MEMOBATON_DISABLE_AUTO_MODEL_DOWNLOAD=1 python3 scripts/verify_install_recovery.py --bin target/debug/memobaton-server
+      - name: Cross-platform Rust server verification
+        working-directory: rust
+        shell: bash
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          bin="target/debug/memobaton-server"
+          if [[ "$RUNNER_OS" == "Windows" ]]; then
+            bin="target/debug/memobaton-server.exe"
+          fi
+          python3 scripts/xplat_rust_verify.py --bin "$bin"
+
+  rust-desktop:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust/desktop
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            frontend/web/package-lock.json
+            frontend/mobile/package-lock.json
+      - name: Build official web dist for packaging dry-run
+        run: |
+          npm --prefix frontend/web ci
+          npm --prefix frontend/web run build
+          npm --prefix frontend/mobile ci
+          npm --prefix frontend/mobile run build
+      - name: Desktop Rust tests
+        working-directory: rust/desktop
+        run: cargo test --locked
+      - name: Packaging smoke test (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: ./rust/desktop/scripts/package-macos.sh --dry-run
+      - name: Packaging smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./rust/desktop/scripts/package-windows.ps1 -DryRun
+
+  frontend:
+    needs: changes
+    if: needs.changes.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install frontend/web and frontend/mobile dependencies
+        run: |
+          npm --prefix frontend/web ci
+          npm --prefix frontend/mobile ci
+      - name: Test and typecheck frontend/shared
+        run: |
+          npm --prefix frontend/shared test
+          frontend/web/node_modules/.bin/tsc --project frontend/shared/tsconfig.json --noEmit
+      - name: Test, typecheck, and build frontend/web
+        run: |
+          npm --prefix frontend/web test
+          npm --prefix frontend/web run typecheck
+          npm --prefix frontend/web run build
+      - name: Test, typecheck, and build frontend/mobile
+        run: |
+          npm --prefix frontend/mobile test
+          npm --prefix frontend/mobile run typecheck
+          npm --prefix frontend/mobile run build
+
+  android-pure-rust:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Build official web and mobile assets
+        run: |
+          npm --prefix frontend/web ci
+          npm --prefix frontend/web run build
+          npm --prefix frontend/mobile ci
+          npm --prefix frontend/mobile run build
+      - name: Android pureRust JVM unit tests
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest
+
+  docker-smoke:
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build Rust server Docker image
+        run: |
+          # Build context MUST be repository root (`.`) per rust/Dockerfile.
+          docker build -f rust/Dockerfile -t memobaton-server:rust-ci .
+      - name: Verify image contents and CLI
+        run: |
+          docker run --rm --entrypoint memobaton-server memobaton-server:rust-ci --help
+          docker run --rm --entrypoint test memobaton-server:rust-ci -s /usr/local/share/memobaton/web-dist/index.html
+          docker run --rm --entrypoint test memobaton-server:rust-ci -s /usr/local/share/memobaton/mobile-dist/index.html
+          docker run --rm --entrypoint test memobaton-server:rust-ci -s /usr/local/bin/libsherpa-onnx-c-api.so
+          docker run --rm --entrypoint test memobaton-server:rust-ci -s /usr/local/bin/libonnxruntime.so
+      - name: Smoke-test both entry points without model downloads
+        run: |
+          set -euo pipefail
+          id=$(docker run -d -p 127.0.0.1::8766 -e MEMOBATON_DISABLE_AUTO_MODEL_DOWNLOAD=1 memobaton-server:rust-ci \
+            bash -ec 'memobaton-server --data-dir /data pair-local --json >/dev/null && exec memobaton-server')
+          trap 'docker rm -fv "$id" >/dev/null' EXIT
+          addr=$(docker port "$id" 8766/tcp)
+          curl -fsS --retry 10 --retry-connrefused "http://$addr/" | grep -q '/assets/'
+          curl -fsS "http://$addr/mobile/" | grep -q './assets/'

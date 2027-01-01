@@ -1,0 +1,179 @@
+.legacy {
+  color: var(--ink);
+  --accent: var(--blue);
+  --line: #e0e6ef;
+}
+.legacy .columns {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.legacy section {
+  border-radius: 14px;
+}
+.legacy button:hover,
+.legacy .active {
+  color: var(--blue);
+  background: var(--active);
+}
+.legacy button.primary:hover {
+  color: white;
+  background: var(--blue);
+  filter: brightness(0.91);
+}
+.instance .offline {
+  color: #a35d24;
+}
+.memoryBody {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 16px 0;
+}
+#hits .hit {
+  overflow-wrap: anywhere;
+  width: 100%;
+  display: block;
+}
+#hits .hit small {
+  display: block;
+  color: var(--muted);
+}
+dialog {
+  overscroll-behavior: contain;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
+.notes .dismissTip {
+  right: 68px;
+}
+
+.legacy .settingHead, .legacy .slots {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.legacy .settingHead > :is(h2, label) {
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.legacy .settingHead .status-badge {
+  white-space: normal;
+  flex-shrink: 1;
+  text-align: center;
+}
+.legacy .settingHead button[role="switch"] {
+  flex: none;
+  justify-content: flex-start;
+  height: 24px;
+  min-height: 24px;
+  padding: 3px;
+}
+.legacy .settingHead button[aria-checked="true"] {
+  justify-content: flex-end;
+}
+.legacy .slots button {
+  white-space: nowrap;
+  padding: 7px 10px;
+}
+
+
+:is(#app, #root) label.compactSetting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px;
+  gap: 8px;
+  align-items: center;
+  margin: 0;
+}
+:is(#app, #root) label.compactSetting > input[type=number] {
+  margin: 0;
+  min-width: 0;
+  min-height: 40px;
+  width: 100%;
+  padding-inline: 8px;
+  box-sizing: border-box;
+}
+.organizationSettings .rulePackage {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+}
+.organizationSettings .rulePackage .preset-row { display: contents }
+.organizationSettings .rulePackage :is(small, details, button:not(:first-child)) { grid-column: 1 / -1 }
+.organizationSettings .rulePackage .preset-row > button:first-child { grid-area: 1 / 2; width: auto; margin: 0 }
+@media (max-width: 980px) {
+  .legacy .columns.organizationSettings { grid-template-columns: minmax(0, 1fr) }
+}
+/* The narrow web shell keeps its navigation rail beside the settings. */
+@media (max-width: 450px) {
+  .A:not(#app) label.compactSetting {
+    grid-template-columns: minmax(0, 1fr) 60px;
+    gap: 4px;
+  }
+  .A:not(#app) label.compactSetting > span { display: contents }
+  .A:not(#app) label.compactSetting > span > span { grid-area: 2 / 1 / 3 / -1 }
+  .A:not(#app) label.compactSetting > input[type=number] { padding-inline: 3px }
+  .organizationSettings :is(section, .details-box, .rulePackage) { padding-inline: 2px }
+  .organizationSettings .rulePackage { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px }
+  .organizationSettings .rulePackage .preset-row > button:first-child { padding-inline: 2px; min-width: 0 }
+}
+
+.legacy .systemSettings {
+  padding: 4px 16px;
+  font-size: 16px;
+  line-height: 1.5;
+}
+.legacy .systemSettings > :is(details, .backupRow) {
+  border-top: 1px solid var(--line);
+}
+.legacy .systemSettings > .settingHead,
+.legacy .systemDetail > summary {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  gap: 8px;
+  font-weight: 500;
+}
+.legacy .systemDetail > summary {
+  cursor: pointer;
+  color: var(--ink);
+  font-size: 16px;
+  padding: 0;
+  list-style: none;
+}
+.systemDetail > summary::-webkit-details-marker { display: none }
+.systemDetail > summary small { margin-left: auto }
+.systemDetail > summary::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: solid var(--muted);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+.systemDetail[open] > summary::after { transform: rotate(135deg) }
+.systemDetail[open] { padding-bottom: 14px; font-size: 14px }
+.systemDetail { padding-left: 0 }
+.systemDetail :is(fieldset, textarea, .split > div) { min-width: 0; max-width: 100% }
+.legacy .backupRow { position: relative }
+.systemDetail:not(:has(> summary small)) > summary::after { margin-left: auto }
+.legacy .backupRow summary { padding-right: 4.5em }
+.legacy .backupRow > button.link {
+  position: absolute;
+  top: 4px;
+  right: 0;
+  min-height: 44px;
+  border: 0;
+  padding: 0;
+  color: var(--blue);
+  font-size: 13px;
+}
+.legacy .systemSettings output:empty { display: none }

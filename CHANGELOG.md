@@ -1,0 +1,19 @@
+# Changes and verification / 版本与验证
+
+See [recording behavior](docs/RECORDING.zh-CN.md), [API](docs/RUST_API_CONTRACT.md) and [build steps](docs/BUILD.zh-CN.md).
+
+## Unreleased / 尚未发布
+
+- **Desktop Companion (macOS / Windows)**: Added foreground GUI companion panel (`panel.html`) with system tray residency, live remote hub reachability probing (`online` / `offline` / `unauthorized`), and in-panel one-time pairing link entry.
+- **Auth & Automatic MCP Policy Delivery**: Unified 4-category permissions (`project` / `commitments` / `activity` / `profile`), automatic policy & sync-guidance delivery on MCP `initialize` and stateless calls, optional `known_policy_version` on `ack_sync_status`, and concise redaction-first reporting guidance.
+- **Projects & Conversations**: Non-LLM project auto-matching/registration via `repo`, `workspace_path`, and `project_name`; `session_title` persisted on `agent_materials`; expandable project/non-project groups; permanent owner-only Agent session deletion with long-press multi-select.
+- **Voice, People & Timeline**: Unified voiceprint & people editing with fuzzy matching, people context fed into smart organization, matched person tags (including self `我` / `Me`) on Voice, Timeline, Today, and detail titles, cross-month continuous timeline without race truncation, mobile bottom clearance, and multi-device voice icon fix.
+- **Device Onboarding**: 3-button entry (`Client` / `Recorder` / `Browser access`) reusing one-time `#pair=` links with `Mobile browser link` (`/mobile/#pair=`) and `Desktop browser link` (`/#pair=`) tabs.
+- **Open-Source Readiness**: Fixed `TokenSyncPolicy` type export and strict frontend typechecks (`web` & `mobile`), sanitized personal names and tailnet identifiers in unit test fixtures, updated `README.md` / `README.zh-CN.md` / `rust/desktop/README.md`, and added `CONTRIBUTING.md` and `SECURITY.md`.
+- **Distribution**: Both server installers include desktop and mobile Web assets. The Android tsnet bridge is rebuilt with trimmed paths.
+
+## Verification / 验证范围
+
+Run the [source checks](CONTRIBUTING.md) for the revision you plan to use. Desktop capture, Android background recording and external connectivity require checks on the target device.
+
+请按[构建指南](docs/BUILD.zh-CN.md)复核所用版本。桌面录音、Android 后台任务和外网连接需在目标设备上另行验证。

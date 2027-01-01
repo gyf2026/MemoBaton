@@ -1,0 +1,152 @@
+.chat-row .summary strong > span,
+.chat-row .desc,
+.chat-session,
+.chat-tag > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+.chat-row .summary .desc {
+  display: -webkit-box;
+  white-space: normal;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+.chat-session {
+  max-width: 16ch;
+}
+.chat-tag {
+  max-width: 26ch;
+}
+.chat-row .chat-tag {
+  max-width: 99px;
+}
+.chat-row .stamp:focus-visible,
+.chat-row .entry:focus-visible {
+  outline-offset: -2px;
+}
+.chat-row.selectedEvent {
+  background: var(--blue-soft, #e8efff);
+  border-color: var(--blue, #3d63dd);
+}
+.chat-row .selectMark {
+  flex: none;
+  align-self: center;
+}
+.chat-row[data-multi-select="true"] {
+  user-select: none;
+  -webkit-user-select: none;
+}
+.chat-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.chat-section-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.chat-section-head small,
+.bundle-count {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted, #606d80);
+}
+.chat-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  color: var(--muted, #606d80);
+}
+.chat-collapse-btn:hover {
+  background: var(--tint, #f1f4fa);
+  color: var(--ink, #19263c);
+}
+.bundle-head {
+  flex-wrap: wrap;
+}
+.bundle-head .chat-collapse-btn {
+  margin-left: auto;
+}
+.chat-title,
+.chat-config small,
+.chat-detail .author,
+.chat-filters {
+  overflow-wrap: anywhere;
+}
+.chat-detail .turn p {
+  white-space: pre-wrap;
+}
+.chat-detail .turn time {
+  flex: none;
+  min-width: 52px;
+  text-align: right;
+}
+.chat-detail .author,
+.chat-filters,
+.chat-detail h2 {
+  flex-wrap: wrap;
+}
+.chat-detail section,
+.chat-detail aside,
+.chat-detail .turn div,
+.chat-create fieldset,
+.chat-config fieldset,
+.chat-detail select {
+  min-width: 0;
+  max-width: 100%;
+}
+.chat-config,
+.chat-create details {
+  padding: 0;
+}
+.chat-config fieldset,
+.chat-create fieldset,
+.chat-config form {
+  border: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.chat-config fieldset {
+  flex-direction: column;
+  align-items: stretch;
+}
+.chat-config label {
+  margin: 0;
+}
+.chat-config textarea {
+  resize: vertical;
+}
+.chat-config {
+  margin-block: 20px;
+}
+.chat-create {
+  margin-bottom: 20px;
+}
+
+.start.agentWelcome {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  margin: 0 auto 16px;
+}
+.start.agentWelcome h2 {margin: 0; padding: 0; border: 0; font-size: 17px}
+.agentWelcome .logos {display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; font-size: 13px}
+.agentWelcome .logos span {display: flex}
+.agentWelcome .logos img {width: 24px; height: 24px; margin: 0}
+#content:has(.agentWelcome) .top :is(.connectAgent, .connectBtn) {display: none}

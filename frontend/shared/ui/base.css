@@ -1,0 +1,4 @@
+/* Shared by both workspace shells. Application overrides load after these rules. */
+@import "./layout.css";
+@import "./legacy.css";
+@import "./controls.css";

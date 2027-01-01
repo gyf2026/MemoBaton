@@ -1,0 +1,177 @@
+.pairingOptions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.pairingOptions:has(> :nth-child(3)) {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pairingOptions > button.typeBtn {
+  white-space: nowrap;
+  overflow-wrap: normal;
+  min-width: 0;
+  justify-content: center;
+  text-align: center;
+  padding: 10px 8px;
+  line-height: 1.35;
+  border-radius: 12px;
+  background: var(--tint);
+}
+.pairingOptions > button.typeBtn[aria-pressed=true] {
+  color: white;
+  background: var(--blue);
+}
+.pairingAddress {
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  user-select: text;
+}
+.pairingForm .pairingOptions > button.typeBtn {
+  justify-content: center;
+  padding: 10px 6px;
+}
+.pairingForm label + .pairingOptions {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pairingForm .qr-card .qr-meta {
+  min-width: 0;
+  flex-basis: 190px;
+  overflow-wrap: anywhere;
+}
+.pairingForm .qr-meta pre {
+  white-space: pre-wrap;
+}
+.pairingForm .qr-card {
+  justify-content: center;
+}
+.pairingForm fieldset > label, .pairingForm fieldset > .row {
+  margin: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+@media (max-width: 480px) {
+  .pairingForm fieldset .row > input {
+    flex-basis: 100%;
+  }
+}
+.hostAccess fieldset:has(> .pairingOptions) {
+  min-width: 0;
+  padding: 0;
+  margin: 12px 0;
+  border: 0;
+}
+.hostAccess fieldset > small {
+  display: block;
+  margin-top: 8px;
+}
+.hostAccess fieldset select {
+  max-width: 100%;
+}
+/* A refreshed device list above the trigger must not shift the page on close. */
+#content:has(.deviceSettings:not([hidden])) {
+  overflow-anchor: none;
+}
+.typeGrid.deviceTypes {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.typeGrid.deviceTypes > .typeBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  gap: 5px;
+  min-width: 0;
+  padding: 10px 3px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+@media (max-width: 480px) {
+  .typeGrid.deviceTypes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+@media (max-width: 340px) {
+  .typeGrid.deviceTypes:lang(zh) {
+    min-height: 85px;
+  }
+}
+
+.device-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.device-card-head h2 {
+  margin: 0;
+}
+.device-card-head .link {
+  padding: 4px 8px;
+  min-height: 32px;
+  font-size: 13px;
+  flex: none;
+}
+.device-list {
+  display: flex;
+  flex-direction: column;
+}
+.device-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line, rgba(128, 128, 128, 0.16));
+}
+.device-list > .device-row:first-child {
+  border-top: 0;
+  padding-top: 6px;
+}
+.device-row-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.device-row-info b {
+  font-size: 15px;
+  line-height: 1.35;
+}
+.device-row-info small {
+  font-size: 12px;
+  color: var(--muted, #667085);
+  line-height: 1.35;
+}
+.device-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.device-row-actions button {
+  padding: 6px 10px;
+  min-height: 34px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.device-rename-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+.device-rename-form input {
+  flex: 1;
+  min-width: 0;
+}
+.device-rename-form button {
+  flex: none;
+  white-space: nowrap;
+}

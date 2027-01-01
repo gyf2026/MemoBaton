@@ -1,0 +1,18 @@
+{
+  "name": "@memobaton/shared",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./types": "./src/types.ts",
+    "./adapters": "./src/adapters.ts",
+    "./client": "./src/client.ts",
+    "./sessions": "./src/sessions.ts",
+    "./androidBridge": "./src/androidBridge.ts"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs",
+    "typecheck": "if [ -x ./node_modules/.bin/tsc ]; then ./node_modules/.bin/tsc --noEmit; else ../web/node_modules/.bin/tsc --noEmit; fi"
+  }
+}

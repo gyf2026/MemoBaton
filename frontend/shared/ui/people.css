@@ -1,0 +1,241 @@
+.person-scope {
+  margin-top: 24px;
+}
+.personCard .initial {
+  height: auto;
+  min-height: 78px;
+}
+.personCard .bio,
+.enroll-person p {
+  overflow-wrap: anywhere;
+}
+.voice-intake .primary {
+  flex-shrink: 0;
+}
+.pending-entry {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 11px 14px;
+  margin-block: 10px;
+  border-radius: 10px;
+  background: white;
+  color: var(--blue);
+}
+.pending-entry:hover {
+  background: var(--active);
+}
+.pending-entry small {
+  color: inherit;
+}
+.pending-source {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pending-source small {
+  display: block;
+  margin-top: 4px;
+}
+.pending-list > .pending-source {
+  margin-block: 12px;
+}
+.pending-list .line button {
+  flex: none;
+}
+.pending-list audio {
+  width: 100%;
+  margin-block: 12px;
+}
+.pending-list [role="alert"] {
+  color: #802b21;
+  margin-block: 10px;
+}
+.profile-source > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.profile-source > button {
+  flex: none;
+}
+
+.voice-name {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+  min-width: 0;
+}
+.voice-name label, .voice-name input, .enroll-person audio {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  box-sizing: border-box;
+}
+.voice-name { margin: 16px 0; }
+.voice-name > label { margin: 0; }
+.voice-name button { min-height: 40px; min-width: 44px; }
+.voice-name button[aria-pressed="true"] { outline: 2px solid currentColor; }
+.utter button.voice-add { border-radius: 50%; min-width: 32px; min-height: 32px; padding: 0; font-size: 19px; }
+.voice-history { line-height: 1.6; overflow-wrap: anywhere; }
+.voice-history button { margin: 4px 8px 4px 0; }
+
+.people-section {
+  margin-top: 18px;
+}
+.people-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.people-section-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.people-section-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 16px;
+}
+.people-section-head small {
+  color: var(--muted, #667085);
+}
+.personMeta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.personMeta small {
+  color: var(--muted, #667085);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.personMetaNote {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.personMetaEmpty {
+  opacity: 0.7;
+}
+.person-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border: 0;
+  border-top: 1px solid var(--line, rgba(128, 128, 128, 0.16));
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.person-row:hover {
+  background: color-mix(in srgb, var(--tint, #f2f4f7) 55%, transparent);
+}
+.person-row > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.person-row small {
+  color: var(--muted, #667085);
+  font-size: 13px;
+}
+.person-row > svg {
+  flex: none;
+  color: var(--muted, #667085);
+}
+.person-detail-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.person-detail-links,
+.person-detail-submit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.person-detail-links button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.person-name-field {
+  min-width: 0;
+}
+.person-name-field .voice-name {
+  margin-bottom: 6px;
+}
+.person-match-hint {
+  display: block;
+  margin: 0 0 12px;
+  color: var(--muted, #667085);
+  font-size: 12px;
+}
+.person-match-hint.is-linked {
+  color: #087765;
+}
+.person-match-prompt {
+  margin: 6px 0 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--tint, #f3f6fb);
+  border: 1px solid var(--line, rgba(128, 128, 128, 0.2));
+}
+.person-match-title {
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.person-match-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 0;
+  border-top: 1px solid var(--line, rgba(128, 128, 128, 0.14));
+}
+.person-match-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.person-match-meta small {
+  color: var(--muted, #667085);
+  font-size: 12px;
+}
+.person-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  background: color-mix(in srgb, var(--blue, #1664c5) 12%, white);
+  color: var(--blue, #1664c5);
+}
+.person-match-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 4px;
+  border-top: 1px solid var(--line, rgba(128, 128, 128, 0.14));
+}

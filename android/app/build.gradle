@@ -1,0 +1,140 @@
+import org.gradle.api.GradleException
+import org.gradle.api.tasks.Sync
+
+apply plugin: 'com.android.application'
+
+def syncMobileAssets = tasks.register("syncMobileAssets", Sync) {
+    from("../../frontend/mobile/dist")
+    into("src/main/assets/mobile")
+}
+
+def webSourceDir = "../../frontend/web/dist"
+def syncWebAssets = tasks.register("syncWebAssets", Sync) {
+    from(webSourceDir)
+    into("src/main/assets/web")
+}
+
+def preBuildTask = tasks.named("preBuild")
+preBuildTask.configure {
+    dependsOn(syncMobileAssets)
+    dependsOn(syncWebAssets)
+}
+
+def verifyMobileAssets = tasks.register("verifyMobileAssets") {
+    dependsOn(syncMobileAssets)
+    doLast {
+        def indexFile = file("src/main/assets/mobile/index.html")
+        if (!indexFile.isFile() || indexFile.length() == 0L) {
+            throw new GradleException(
+                "Missing mobile UI asset: ${indexFile}. Run 'npm run build' in frontend/mobile or use android/scripts/build_android_apk.sh."
+            )
+        }
+    }
+}
+
+def verifyWebAssets = tasks.register("verifyWebAssets") {
+    dependsOn(syncWebAssets)
+    doLast {
+        def indexFile = file("src/main/assets/web/index.html")
+        if (!indexFile.isFile() || indexFile.length() == 0L) {
+            throw new GradleException(
+                "Missing web UI asset: ${indexFile}. Run 'npm run build' in frontend/web or use android/scripts/build_android_apk.sh."
+            )
+        }
+    }
+}
+
+def verifyRustNativeLib = tasks.register("verifyRustNativeLib") {
+    doLast {
+        def soFile = file("src/main/jniLibs/arm64-v8a/libmemobaton_rust_server.so")
+        if (!soFile.isFile() || soFile.length() == 0L) {
+            throw new GradleException(
+                "Missing Memo Core native binary: ${soFile}. Cross-compile memobaton-server for aarch64-linux-android or use android/scripts/build_android_apk.sh."
+            )
+        }
+    }
+}
+
+tasks.matching { it.name in ['packageIsolated', 'assembleIsolated', 'packageDebug', 'packageRelease', 'assembleDebug', 'assembleRelease'] }.configureEach {
+    dependsOn(verifyMobileAssets)
+    dependsOn(verifyWebAssets)
+    dependsOn(verifyRustNativeLib)
+}
+
+base {
+    archivesName = "memobaton-rustOnly"
+}
+
+android {
+    def notices = tasks.register("syncNotices", Sync) {
+        from("../..") { include "LICENSE", "NOTICE", "THIRD_PARTY.txt" }
+        into(layout.buildDirectory.dir("generated/notices"))
+    }
+    preBuildTask.configure { dependsOn(notices) }
+    sourceSets.main.assets.srcDir("build/generated/notices")
+    namespace 'org.memobaton.android'
+    compileSdk 36
+    buildFeatures { buildConfig = true }
+    defaultConfig {
+        buildConfigField 'int', 'CORE_PORT', '8766'
+        manifestPlaceholders = [pairScheme: 'memobaton', legacyPairScheme: 'memophin']
+        applicationId 'org.memobaton.android'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+        ndk { abiFilters 'arm64-v8a' }
+    }
+    buildTypes {
+        isolated {
+            initWith debug
+            applicationIdSuffix '.isolated'
+            versionNameSuffix '-isolated'
+            buildConfigField 'int', 'CORE_PORT', '18766'
+            manifestPlaceholders = [pairScheme: 'memobaton-isolated', legacyPairScheme: 'memophin-isolated']
+            matchingFallbacks = ['debug']
+        }
+    }
+    androidResources {
+        // Exclude optional bundled model weights (assets/models/**) from slim APKs while keeping assets/web/.
+        ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!<dir>models'
+    }
+    packaging {
+        jniLibs {
+            // Extract native .so files (including libmemobaton_rust_server.so) with execute permission in nativeLibraryDir on Android 13+.
+            useLegacyPackaging = true
+        }
+    }
+}
+
+// Upstream sherpa-onnx AAR must match the audited arm64 binary (already ships libonnxruntime.so).
+def runtimeHashes = [
+    'sherpa-onnx-1.12.40.aar': 'a7699d6a2e638a38791b2459cb0099c7577e6e5fca6b8ae916742c872a618b82'
+]
+configurations { nativeRuntimes }
+configurations.implementation.extendsFrom(configurations.nativeRuntimes)
+def verifyNativeRuntimes = tasks.register('verifyNativeRuntimes') {
+    def artifacts = configurations.nativeRuntimes
+    inputs.files(artifacts)
+    doLast {
+        def actual = artifacts.files.collectEntries { aar ->
+            [(aar.name): java.security.MessageDigest.getInstance('SHA-256').digest(aar.bytes).encodeHex().toString()]
+        }
+        if (actual != runtimeHashes) throw new GradleException("Unexpected native AARs: $actual")
+    }
+}
+preBuildTask.configure { dependsOn(verifyNativeRuntimes) }
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    implementation 'androidx.core:core:1.15.0'
+    implementation 'com.journeyapps:zxing-android-embedded:4.3.0'
+    nativeRuntimes 'com.k2fsa:sherpa-onnx:1.12.40@aar'
+    implementation files('libs/memophin-tsnet.aar')
+}
+
+androidComponents {
+    beforeVariants(selector().withBuildType("isolated")) { variant ->
+        variant.enableUnitTest = true
+    }
+}

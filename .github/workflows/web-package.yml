@@ -1,0 +1,98 @@
+name: web-package
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/web-package.yml'
+      - 'frontend/web/**'
+      - 'frontend/shared/**'
+      - 'rust/crates/memobaton-core/src/lib.rs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/web/package-lock.json
+      - run: npm --prefix frontend/web ci
+      - run: npm --prefix frontend/web run typecheck
+      - run: npm --prefix frontend/web test
+      - name: Build official frontend/web package and index
+        shell: bash
+        run: |
+          set -euo pipefail
+          build="${GITHUB_SHA:0:12}"
+          site="$RUNNER_TEMP/web-site"
+          rm -rf "$site" dist && mkdir -p dist
+          npm --prefix frontend/web run build -- --base "/web/${build}/" --outDir "$site" --emptyOutDir
+          python3 - "$build" "$site" <<'PY'
+          import datetime, hashlib, json, pathlib, re, sys, zipfile
+
+          build = sys.argv[1]
+          site = pathlib.Path(sys.argv[2])
+          if not (site / "index.html").is_file():
+              raise SystemExit(f"Missing index.html in {site}")
+
+          core_lib = pathlib.Path("rust/crates/memobaton-core/src/lib.rs").read_text(encoding="utf-8")
+          match = re.search(r'pub const CORE_VERSION: &str = "([^"]+)";', core_lib)
+          core_min = match.group(1) if match else "0.0.0"
+          if core_min == "0.0.0":
+              raise SystemExit("Could not determine CORE_VERSION from rust/crates/memobaton-core/src/lib.rs")
+
+          def sha256(path: pathlib.Path) -> str:
+              h = hashlib.sha256()
+              with path.open("rb") as fh:
+                  while chunk := fh.read(1 << 16):
+                      h.update(chunk)
+              return h.hexdigest()
+
+          files = sorted(p for p in site.rglob("*") if p.is_file() and p.name != "web-package.json")
+          manifest = {
+              "component": "web",
+              "build": build,
+              "core_min": core_min,
+              "created_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "files": {p.relative_to(site).as_posix(): sha256(p) for p in files},
+          }
+          manifest_path = site / "web-package.json"
+          manifest_path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+          out_zip = pathlib.Path("dist") / f"memobaton-web-{build}.zip"
+          with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as zf:
+              for p in files + [manifest_path]:
+                  zf.write(p, p.relative_to(site).as_posix())
+
+          # Verify manifest inside the produced ZIP.
+          with zipfile.ZipFile(out_zip) as zf:
+              loaded = json.loads(zf.read("web-package.json"))
+          if loaded["build"] != build or loaded["core_min"] != core_min:
+              raise SystemExit("Invalid MemoBaton web package metadata")
+
+          digest = sha256(out_zip)
+          index = {
+              "format": 1,
+              "component": "web",
+              "build": build,
+              "core_min": core_min,
+              "sha256": digest,
+              "artifact": out_zip.name,
+              "url": out_zip.name,
+          }
+          pathlib.Path("dist/index.json").write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps({"zip": str(out_zip), "files": len(files), "bytes": out_zip.stat().st_size, "core_min": core_min}))
+          PY
+          sha256sum "dist/memobaton-web-${build}.zip" "dist/index.json" > dist/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: memobaton-web-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error

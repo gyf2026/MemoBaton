@@ -1,0 +1,383 @@
+:is(.agentManager, .agentDialog) fieldset {
+  margin: 0;
+  border: 0;
+  min-width: 0;
+}
+.agentManager fieldset {
+  padding: 0;
+}
+:is(.agentManager, .agentDialog) :is(.split, .compact-row, .check-item) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+:is(.agentManager, .agentDialog) .split {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+:is(.agentManager, .agentDialog) .row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  border: 0;
+}
+:is(.agentManager, .agentDialog) .check-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+:is(.agentManager, .agentDialog)
+  :is(.check-item, article, .preview-box, .visibility-banner, output, pre) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+:is(.agentManager, .agentDialog) pre {
+  background: var(--tint);
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  user-select: all;
+  white-space: pre-wrap;
+}
+:is(.agentManager, .agentDialog) .secret-box {
+  padding: 14px 0;
+}
+:is(.agentManager, .agentDialog) .secret-box pre {
+  background: var(--active);
+}
+:is(.agentManager, .agentDialog) .scope-editor > small {
+  display: block;
+  margin: 10px 0 14px;
+}
+:is(.agentManager, .agentDialog) .details-box {
+  margin: 16px 0;
+}
+.agentManager article > small,
+.agentManager .visibility-banner small {
+  display: block;
+  margin: 6px 0;
+}
+.agentManager .visibility-banner {
+  background: var(--tint);
+  border-radius: 8px;
+  padding: 10px;
+  font-size: 14px;
+}
+.agentManager .is-warn {
+  color: #97401f;
+}
+.agentManager textarea {
+  resize: vertical;
+  max-width: 100%;
+  padding: 8px;
+  border: 1px solid var(--line);
+  font: inherit;
+  border-radius: 8px;
+}
+.agentManager .agentDetails {
+  padding: 0;
+  margin: 0;
+}
+.agentManager .agentDetails[open] > summary > svg:last-child {
+  transform: rotate(90deg);
+}
+.agentManager .agentDetails summary::-webkit-details-marker {
+  display: none;
+}
+.agentManager .agentDetails > article {
+  padding-bottom: 12px;
+}
+.agentDialog .generic {
+  margin-top: 16px;
+}
+.agentDialog .grantSide {
+  overflow-wrap: anywhere;
+}
+.agentDialog .grantSide small {
+  color: var(--muted);
+}
+.agentDialog .grantFields {
+  padding: 16px 26px 28px;
+}
+.agentDialog footer {
+  display: flex;
+  flex-wrap: wrap;
+}
+.agentDialog .preview-box .split button {
+  color: var(--blue);
+}
+/* Reserve space for the hint and wrapping footer. Only the fields scroll. */
+dialog.agentDialog.grant[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog.agentDialog.grant .grantLayout {
+  min-height: 0;
+  scroll-padding-block: 16px;
+}
+dialog.agentDialog.grant > :is(.flex,footer) {position: static; flex: none}
+@media (max-height: 260px) {
+  dialog.agentDialog.grant[open] {display: block; overflow: auto}
+  dialog.agentDialog.grant .grantLayout {overflow: visible}
+}
+@media (max-width: 620px) {
+  .agentDialog .grantFields { padding-inline: 14px }
+  .agentDialog .generic,
+  .agentDialog.wide .picks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.networkLayout .netConsent {
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+  color: #92401e;
+  margin: 8px 0 0;
+}
+.networkLayout .netConsent input {
+  margin: 0;
+  border-radius: 5px;
+}
+.networkLayout .netRow small + .netButton {
+  margin-top: 10px;
+}
+.networkLayout .netRow {
+  flex-wrap: wrap;
+}
+.networkLayout .netRow > div:first-child {
+  flex: 1 1 190px;
+  overflow-wrap: anywhere;
+}
+.networkLayout .netName {
+  overflow-wrap: anywhere;
+}
+.networkVisit .netRetry {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  margin-bottom: 12px;
+}
+:is(.agentDialog, .networkVisit) .agentHint {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 6px 0;
+  padding: 4px 6px 4px 12px;
+  background: var(--tint);
+  color: var(--blue);
+  border: 1px solid var(--line);
+  border-radius: 12px 12px 12px 3px;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+:is(.agentDialog, .networkVisit) .agentHint button {
+  flex: none;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  font-size: 20px;
+}
+.agentDialog .issuedSetup .row {margin: 10px 0}
+.agentDialog .issuedSetup input[type=checkbox] {width: 20px; height: 20px; flex: none}
+@media (max-height: 420px) {
+  .agentDialog.grant > .agentHint {display: none}
+}
+#app .agentDialog:has(.issuedSetup) > .flex,
+.agentDialog:has(.issuedSetup) > .flex {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+.agentDialog:has(.issuedSetup) > .flex h2 {margin: 8px 0; line-height: 1.3}
+.agentDialog:has(.issuedSetup) > .flex .square {flex: none}
+.agentDialog .issuedSetup + .secret-box {padding-block: 8px}
+.agentDialog .issuedSetup + .secret-box :is(p, pre) {margin-block: 6px}
+.agentDialog .issuedSetup + .secret-box pre {padding: 8px}
+.agentDialog.grant .grantFields .roles {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 3px;
+}
+.agentDialog.grant .grantFields .roles button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 8px 3px;
+  font-size: clamp(12px, 3.4vw, 14px);
+  white-space: nowrap;
+}
+.agentDialog.grant .scope-editor {
+  container-type: inline-size;
+}
+.agentDialog .roles .shortUsage, .agentManager .roles .shortUsage {
+  display: none;
+}
+@container (max-width: 430px) {
+  .agentDialog.grant .roles button:has(.shortUsage) span:first-child {
+    display: none;
+  }
+  .agentDialog.grant .roles button .shortUsage {
+    display: inline;
+  }
+}
+
+.agentDialog .pickerControls { padding: 0 }
+.agentDialog .oauthRow {
+  width: 100%;
+  margin-top: 9px;
+  text-align: left;
+  white-space: normal;
+}
+.agentDialog .oauthRow[aria-expanded=true] { background: var(--tint) }
+.agentDialog .oauthRow[aria-expanded=true] svg { transform: rotate(90deg) }
+.agentDialog .oauthRow small, .oauthSetup small { display: block; margin-top: 4px; color: var(--muted) }
+.oauthSetup { margin-block: 10px; overflow-wrap: anywhere }
+.oauthSetup :is(fieldset, label) { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px }
+.oauthSetup fieldset { padding: 12px 0 }
+.oauthSetup :is(input, select, button, article > div) { min-width: 0; max-width: 100%; white-space: normal }
+.oauthSetup :is(input, select) { width: 100% }
+
+.agentManager > :is(.agentAccess, output, [role="alert"]),
+.agentManager > .agentAccess + section:last-of-type {
+  grid-column: 1 / -1;
+  max-width: none;
+  overflow-wrap: anywhere;
+}
+.agentManager .agentAccess .line { border-top: 0 }
+
+.sync-policy-editor {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line, rgba(128, 128, 128, .16));
+}
+.sync-policy-editor > h3 {
+  margin-top: 0;
+}
+.sync-sub-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 10px 24px;
+}
+.sync-time-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sync-time-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--tint);
+  font-size: 13px;
+}
+.sync-time-chip button {
+  border: 0;
+  background: transparent;
+  padding: 0 2px;
+  min-height: 0;
+  line-height: 1;
+  cursor: pointer;
+  color: var(--muted);
+}
+.sync-time-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.sync-time-add input[type="time"] {
+  width: auto;
+  min-width: 112px;
+}
+.sync-days-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+.sync-days-input {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+}
+.sync-days-input input[type="number"] {
+  width: 76px;
+}
+
+:is(.agentManager, .agentDialog) .perm-matrix {
+  margin-top: 4px;
+}
+:is(.agentManager, .agentDialog) .perm-matrix-head,
+:is(.agentManager, .agentDialog) .perm-matrix-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 52px 52px;
+  align-items: center;
+  gap: 6px;
+}
+:is(.agentManager, .agentDialog) .perm-matrix-head {
+  font-size: 12px;
+  color: var(--muted, #667085);
+  padding: 0 0 6px;
+}
+:is(.agentManager, .agentDialog) .perm-matrix-col {
+  text-align: center;
+  white-space: nowrap;
+}
+:is(.agentManager, .agentDialog) .perm-matrix-row {
+  padding: 7px 0;
+  border-top: 1px solid var(--line, rgba(128, 128, 128, 0.16));
+}
+:is(.agentManager, .agentDialog) .perm-matrix-info {
+  min-width: 0;
+  line-height: 1.35;
+}
+:is(.agentManager, .agentDialog) .perm-matrix-info strong {
+  display: block;
+  font-size: 14px;
+}
+:is(.agentManager, .agentDialog) .perm-matrix-info small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted, #667085);
+  margin-top: 2px;
+}
+:is(.agentManager, .agentDialog) .perm-matrix-cell {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin: 0;
+  padding: 4px 0;
+  cursor: pointer;
+}
+:is(.agentManager, .agentDialog) .perm-matrix-extras {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line, rgba(128, 128, 128, 0.16));
+}
+:is(.agentManager, .agentDialog) .perm-matrix-extras .check-item {
+  margin: 4px 0;
+}
+@media (max-width: 620px) {
+  .agentManager .scope-editor .roles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .agentManager .scope-editor .roles button {
+    width: 100%;
+    padding: 8px 6px;
+    font-size: 13px;
+    text-align: center;
+  }
+}

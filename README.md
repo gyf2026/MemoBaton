@@ -15,11 +15,11 @@
 
 **MemoBaton — A simple, self-hosted memory and context hub that puts you in control.**
 
-> Keep your memories. Take your context with you.
+Switching AI assistants often means explaining the same thing twice.
 
-Keep the AI conversations, meeting decisions and tasks you choose. Start on your phone and continue at your computer. You decide where records live and what each assistant can read or write.
+On your phone, tell one assistant, “The demo moved to Thursday. There’s no Wi-Fi at the venue, so we need a dry run.” Ask it to save that in MemoBaton. Back at your desk, ask another authorized assistant, “What’s left to do before Thursday?” It can look up your original message and remind you to test offline.
 
-**Once connected, just ask.** Tell your assistant, “Remember that the demo moved to Thursday and still needs to work offline.” Check that the hub saved the decision. Next time, ask “What should I test before the demo?” An authorized assistant can look up the new date and the offline requirement. Basic handoffs need no extra language model or microphone.
+You can also search conversations, review meeting decisions and check off tasks yourself. Basic handoffs need no extra model or microphone.
 
 **Android · Windows · macOS · Docker · Linux**
 
@@ -45,13 +45,17 @@ The demo runs in the English desktop console. Conversations and test counts are 
 
 ## Quick start
 
-1. **Choose a device.** An [ARM64 Android phone](android/README.md) can host the hub. On Mac or Windows, use the desktop installer below. Before the first release, use [Docker Compose](#docker-compose) or [build from source](docs/GETTING_STARTED.md#standalone-server).
-2. **Connect an assistant if you like.** For OAuth clients with dynamic registration, enter the hub’s HTTPS MCP URL and approve access in your browser. For other clients, use **Connect agent** to generate a configuration. [Try a handoff](docs/AGENTS_GUIDE.md#try-a-real-handoff).
-3. **Add devices when you need them.** Make sure your other device can reach the hub. Under **Connected devices**, generate a one-time link. Scan the QR code on Android or paste the link on a trusted device to [pair it](docs/GETTING_STARTED.md#devices).
+**You can self-host MemoBaton today.** Start with [Docker Compose](#docker-compose), [build from source](docs/GETTING_STARTED.md#standalone-server) or run the hub on an [ARM64 Android phone](android/README.md). Desktop installers haven’t been published on GitHub yet.
+
+Open the console to browse your records and manage tasks.
+
+- **Want to connect an assistant?** If it supports OAuth dynamic registration, enter the hub’s HTTPS MCP URL and approve access in your browser. Otherwise use **Connect agent** to generate a configuration. [Connect an assistant](docs/AGENTS_GUIDE.md#grant-access)
+- **Using another device?** Make sure it can reach the hub. Under **Connected devices**, create a one-time link. Scan the QR code on Android or paste the link on your other device to [pair it](docs/GETTING_STARTED.md#devices).
 
 Switch between **简体中文** and **English** on the sign-in page or in the desktop sidebar. Your browser remembers the choice.
 
-### Install the desktop app with one command
+<details>
+<summary>One-command installation for Mac and Windows (available after the first release)</summary>
 
 Once the first public desktop release is available, run the command for your platform from any directory. It downloads and runs the installer from GitHub. Open MemoBaton in Applications on macOS or use the desktop shortcut on Windows.
 
@@ -69,6 +73,8 @@ Once the first public desktop release is available, run the command for your pla
 
 [Review the installers, install offline or update](docs/GETTING_STARTED.md#desktop-app)
 
+</details>
+
 ### Docker Compose
 
 If you need the source, [download the ZIP](https://github.com/gyf2026/MemoBaton/archive/refs/heads/main.zip) and extract it. With Docker Compose and Linux containers, run these commands from the repository root on a **fresh installation**. The first build downloads dependencies. The second command prints private credentials. Use a private terminal, save the credentials securely and never paste them into a chat or issue.
@@ -81,7 +87,7 @@ docker compose -f rust/docker-compose.yml up -d --wait
 
 Open [the console](http://127.0.0.1:8766/) on the Docker host. Sign in with the `console_token` value. The [mobile interface](http://127.0.0.1:8766/mobile/) uses the same hub. For later starts, run only the last command.
 
-Choose **Connect agent** (「接入 Agent」) and create a separate grant for each assistant. Give the first assistant project write access and the second project read access. Follow the [first handoff walkthrough](docs/AGENTS_GUIDE.md) to check what the second assistant can retrieve.
+[Try a first handoff](docs/AGENTS_GUIDE.md#try-a-real-handoff) when you’re ready to use a second assistant.
 
 > **Before granting access** · Project read access covers all projects and non-project assistant conversations within the allowed sources. A project ID selects context. Use a separate hub when you need separate data boundaries. Keep owner credentials out of assistant configurations.
 
@@ -108,17 +114,12 @@ Choose **Connect agent** (「接入 Agent」) and create a separate grant for ea
 - **Control what leaves your device.** Choose permissions for projects, commitments, activity and profiles. Connected assistants and external model providers can receive data you share with them. [Review privacy and pairing](docs/README.md#privacy).
 - **Keep a recoverable copy.** Back up SQLite and plan separately for credentials and original audio. [Backup and restore](docs/GETTING_STARTED.md#backup).
 
-Multiple clients can use the same hub. Independent hubs do not synchronize automatically.
-
-## Roadmap
-
-- **Handoff across clients.** Check that more assistants retrieve the latest correction and bring back a result the user can verify.
-- **Device reliability.** Test Windows recording, Android background uploads and recovery after disconnection on more devices.
+Connect your phone and computer to the same hub to see the same records. If each device runs its own hub, the two collections stay separate. Independent hubs don’t sync automatically.
 
 ## Build and contribute
 
 [Architecture and plugins](docs/DEVELOPMENT.md) · [API contract](docs/RUST_API_CONTRACT.md) · [Tests](.github/workflows/test.yml) · [Changes](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-For the next release, useful contributions include reproducing a first handoff in another client, checking native audio on Windows or Android and improving setup instructions. Include the platform, version and sanitized reproduction steps. Report security issues privately.
+[Open an issue](https://github.com/gyf2026/MemoBaton/issues/new/choose) with your device, version, what you tried and what happened. Remove private conversations, tokens and pairing links first. [Report security issues privately](SECURITY.md).
 
 MemoBaton grew out of Locket and was previously called Memophin. [Apache License 2.0](LICENSE) · [Attribution](NOTICE) · [Third-party notices](THIRD_PARTY.txt)

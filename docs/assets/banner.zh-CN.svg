@@ -1,18 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1280" height="336" viewBox="0 0 1280 336" role="img" aria-labelledby="title">
-  <title id="title">MemoBaton · 自托管的跨 AI 记忆中心</title>
+  <title id="title">MemoBaton · 由你掌控，简单易用的个人记忆与上下文中心</title>
   <rect width="1280" height="336" rx="26" fill="#f6f6f3"/>
   <g font-family="Arial, Helvetica, PingFang SC, Microsoft YaHei, Noto Sans CJK SC, sans-serif" fill="#1c1c20">
     <g transform="translate(82 69)">
       <rect width="38" height="7" y="4" rx="3.5" fill="#ff5a00"/>
-      <text x="54" y="14" font-size="21" letter-spacing="3.2" font-weight="bold">自托管的跨 AI 记忆中心</text>
+      <text x="54" y="14" font-size="21" letter-spacing="3.2" font-weight="bold">由你掌控，简单易用的个人记忆与上下文中心</text>
     </g>
     <text x="73" y="208" font-size="134" font-weight="bold" letter-spacing="-7.5">MemoBaton</text>
     <g transform="translate(84 266)" font-size="21" font-weight="500">
-      <text>保留原始需求</text>
+      <text>自主保存</text>
       <path d="M160-7h48m-8-8 8 8-8 8" stroke="#ff5a00" stroke-width="2" fill="none"/>
-      <text x="240">记住纠正</text>
+      <text x="240">集中管理</text>
       <path d="M358-7h48m-8-8 8 8-8 8" stroke="#ff5a00" stroke-width="2" fill="none"/>
-      <text x="438">接着完成任务</text>
+      <text x="438">跨设备使用</text>
     </g>
   </g>
   <g transform="translate(754 -40) scale(.80)" fill="none">

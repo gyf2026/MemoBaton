@@ -20,6 +20,12 @@ Begin with a working hub and two clients that support MCP or authenticated HTTP.
 
 Before granting project read access, consider all conversations visible within the source filters. Use a separate hub for work requiring a hard data boundary. For a read-only assistant, leave writing and historical imports disabled.
 
+## Cloud agents and voice context
+
+For a compatible Muse or Dots client, choose the remote MCP option and an HTTPS endpoint reachable from the cloud client. Connect each agent separately to the same hub. To share a task, grant the first agent task write access and the second task read access, including the relevant source. Ask the first to save a task, then ask the second to retrieve it. Verify each result in the hub.
+
+For meeting context, pair the recording device to that hub, enable transcription and summarization, and confirm that a summary exists. Allow activity read access for that source. Grant profile read access separately for personal preferences. The default project collaboration preset excludes both categories.
+
 ## Try a real handoff
 
 Choose a current decision that you are comfortable sharing. Here is an example you can adapt.
@@ -77,6 +83,12 @@ memobaton-server connect --url http://127.0.0.1:8766/mcp --client skill_http --t
 4. 让每位助手调用 `get_my_permissions`，核对身份、来源和可用工具。单向接续时，A 需要 `project:write`，B 需要 `project:read`。若 B 还要回写结果、A 还要回读，再按需分别补上写入和读取权。
 
 项目读取权覆盖允许来源的所有项目和非项目助手对话。项目 ID 用来选择上下文。待办、活动和画像分别授权。转写原文还需要 `transcript:read`，原始录音只供主人和本人的管理设备读取。需要严格隔离时使用不同中心。
+
+### 云端 Agent 与现实语音
+
+以支持远程 MCP 的 Muse、Dots 客户端为例，选择「非本地」和对方能访问的 HTTPS 地址，分别接入同一个中心。给 Muse 待办写入权，给 Dots 待办读取权，确认来源范围覆盖 Muse。让 Muse 保存一条待办，再让 Dots 查询这条待办，在中心核对结果。
+
+要让助手结合会议内容，把录音设备配对到该中心，配置转写和整理，确认会议摘要已生成。为助手开启对应来源的「现实活动」读取权。个人偏好则需要「记忆画像」读取权。默认的「项目协作」预设不包含这两类权限。
 
 ### 第一次接续
 

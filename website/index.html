@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MemoBaton — Self-hosted memory for AI assistants</title>
-  <meta name="description" content="Let AI assistants pick up a project with your original instructions, corrections and open tasks. Run MemoBaton on your own computer, server or Android device.">
+  <title>MemoBaton — A simple, self-hosted memory and context hub that puts you in control</title>
+  <meta name="description" content="Keep your AI conversations, meeting decisions and tasks in a hub you control. Start on one device, pair your phone, and pick up where you left off without an extra language model.">
   <script>
     // Select the locale before the browser paints the hero or loads the screenshots.
     const preferred = new URLSearchParams(location.search).get('lang') || navigator.language
@@ -43,40 +43,52 @@
 <main id="main">
   <section class="wrap hero">
     <div class="intro">
-      <h1><span lang="en">Switch assistants.<br>Pick up where<br>you left off.</span><span lang="zh">换个 AI，<br>接着做。</span></h1>
-      <p lang="en">MemoBaton keeps your instructions, corrections and open tasks in one place you host. Give your next AI assistant the context to continue.</p>
-      <p lang="zh">把需求原话、后续纠正和未完成的事，留在你自己的记忆中心。授权下一个 AI 接手，少讲一遍前因后果。</p>
+      <div class="platformLine">Android <i></i> Windows <i></i> macOS <i></i> Docker <i></i> Linux</div>
+      <h1><span lang="en">Your choice of AI.<br>Your memory.</span><span lang="zh">用哪个 AI，<br>记忆都归你。</span></h1>
+      <p lang="en"><strong>A simple, self-hosted memory and context hub that puts you in control.</strong> Ask a connected assistant to save a decision. On your phone or computer, pick up where you left off. No extra language model required.</p>
+      <p lang="zh"><strong>由你掌控，简单易用的个人记忆与上下文中心。</strong>告诉已接入的助手“记住这次改动”，下次在手机或电脑上问“上次定了什么？”就能接着做。基础接续无需额外配置大模型。</p>
       <div class="actions">
         <a href="#setup" class="primary"><span lang="en">Get started</span><span lang="zh">开始使用</span></a>
         <a lang="en" class="watch" data-preview="gif" href="../docs/assets/demo/handoff.gif"><svg class="icon" aria-hidden="true"><use href="#play"/></svg>Watch a handoff</a>
         <a lang="zh" class="watch" data-preview="gif" href="../docs/assets/demo/handoff.zh-CN.gif"><svg class="icon" aria-hidden="true"><use href="#play"/></svg>观看交接演示</a>
       </div>
-      <small lang="en" class="translation">English translation preview with fictional data. The desktop app currently uses Chinese.</small>
     </div>
     <figure class="handoff">
       <img class="art" src="./baton.svg" width="600" height="520" alt="">
       <div class="quote from">
-        <strong lang="en">You, in Claude</strong><strong lang="zh">你在 Claude 里说</strong>
-        <p lang="en">“Switch the export to Markdown. Keep photos on this device.”</p>
-        <p lang="zh">“导出改用 Markdown。照片还是只放在本地。”</p>
+        <strong lang="en">From Muse · Original plan</strong><strong lang="zh">来自 Muse · 最初的要求</strong>
+        <p lang="en">“The venue has no Wi-Fi. Friday’s demo needs to work offline.”</p>
+        <p lang="zh">“会场没有网络，周五的演示要能离线运行。”</p>
       </div>
       <div class="quote to">
-        <strong lang="en">Codex picks up</strong><strong lang="zh">Codex 接手后</strong>
-        <p lang="en">“Markdown export passed. Photos stayed local.”</p>
-        <p lang="zh">“Markdown 导出测试通过，照片留在了本地。”</p>
+        <strong lang="en">From Dots · Plan updated</strong><strong lang="zh">来自 Dots · 后来的调整</strong>
+        <p lang="en">“The demo moved to Thursday. Test it offline on Wednesday.”</p>
+        <p lang="zh">“演示提前到周四了，周三先断网彩排。”</p>
       </div>
-      <figcaption class="sr"><span lang="en">An example handoff between two connected assistants.</span><span lang="zh">两个已接入助手之间的交接示例。</span></figcaption>
+      <figcaption class="sr"><span lang="en">An original requirement and a schedule change you saved from two assistants.</span><span lang="zh">你从两个助手中保存的原始要求和后续调整。</span></figcaption>
     </figure>
   </section>
 
   <section id="features" class="surface section">
     <div class="wrap">
       <div class="row">
-        <h2 lang="en">One project across<br>your devices.</h2>
-        <h2 lang="zh">同一个项目，<br>在不同设备上继续。</h2>
-        <p lang="en">Open the project on your phone to see what changed. Switch to your computer to check the original conversation and pick the next task.</p>
-        <p lang="zh">在手机上看项目有哪些新进展。回到电脑前，打开原始对话核对细节，再选下一件要做的事。</p>
+        <h2 lang="en">Keep the context<br>behind each decision.</h2>
+        <h2 lang="zh">日期改了，<br>离线要求还在。</h2>
+        <p lang="en">On your phone, you saved a note about the venue. At your computer, you changed the date. When you ask an authorized assistant to prepare a checklist, it can see that Thursday replaced Friday and the demo still needs to work offline.</p>
+        <p lang="zh">用手机记下会场没网，回到电脑前改了演示日期。下次请获授权的助手准备清单时，它能从你保存的记录中看出，日期从周五改到了周四，离线演示的要求依然有效。</p>
       </div>
+      <div class="features">
+        <div><h3 lang="en">Choose where it lives</h3><h3 lang="zh">自己选设备，自己保管</h3>
+          <p lang="en">Host your hub on Android, Windows, macOS or Linux, or deploy it with Docker. Pair your devices with that hub to access your records on the go.</p>
+          <p lang="zh">安卓手机、Windows 电脑和 Mac 都能独立运行记忆中心，也可以部署在 Linux 服务器或 Docker 上。其他设备配对到这个中心，就能随时查阅。</p></div>
+        <div><h3 lang="en">Include spoken decisions</h3><h3 lang="zh">让会上的决定也有记录</h3>
+          <p lang="en">Record on your phone and let your remote hub transcribe and summarize the meeting. Grant an agent access to activity summaries when useful. Transcripts require separate permission.</p>
+          <p lang="zh">手机录音，交给配置好语音识别和整理功能的远端中心处理。需要时，授权 Agent 把会议摘要用作上下文。读取逐字转写需要单独授权。</p></div>
+        <div><h3 lang="en">Set access for each agent</h3><h3 lang="zh">每个助手，分别授权</h3>
+          <p lang="en">Let Muse add tasks and Dots read them. If you want Dots to plan around your writing time, grant access to the relevant profile sources too.</p>
+          <p lang="zh">可以让 Muse 添加待办，只让 Dots 查看。希望 Dots 排日程时也考虑你上午写作的习惯，再授权它读取相应来源的个人画像。</p></div>
+      </div>
+      <h3 class="projectDemo"><span lang="en">From Claude to Codex · A project handoff</span><span lang="zh">从 Claude 到 Codex，接着做同一个项目</span></h3>
       <div class="screens" lang="en">
         <a href="../docs/assets/demo/desktop.png" data-preview="desktop">
           <img loading="lazy" src="../docs/assets/demo/desktop.png" alt="MemoBaton desktop project view" width="1440" height="900">
@@ -93,33 +105,41 @@
           <img loading="lazy" src="../docs/assets/demo/mobile.zh-CN.png" alt="MemoBaton 手机界面" width="390" height="844">
         </a>
       </div>
-      <p class="note" lang="en">English translation preview. The desktop app currently uses Chinese. Screenshots and demo use fictional data.</p>
+      <p class="note" lang="en">Screenshots and demo use fictional project data. Select an image to enlarge it.</p>
       <p class="note" lang="zh">截图和演示使用虚构项目数据。点击图片可放大查看。</p>
-      <div class="features">
-        <div><h3 lang="en">Check the exact wording</h3><h3 lang="zh">核对需求原话</h3>
-          <p lang="en">Read the original request alongside later corrections. See which decisions changed and which still apply.</p>
-          <p lang="zh">把最初的要求和后来的纠正放在一起看，分清哪些决定变了、哪些条件还保留。</p></div>
-        <div><h3 lang="en">Follow work to completion</h3><h3 lang="zh">追踪待办和结果</h3>
-          <p lang="en">An assistant can link a finished task to its result. The next one can check that evidence before moving on.</p>
-          <p lang="zh">助手可以把完成的待办关联到实际结果。下一位助手能回看依据，再决定该从哪里继续。</p></div>
-        <div><h3 lang="en">Bring in spoken notes</h3><h3 lang="zh">补充语音记录</h3>
-          <p lang="en">Turn on recording when you need it. With speech recognition configured, review transcripts and speaker labels alongside your work.</p>
-          <p lang="zh">按需开启录音。配置语音识别后，可以回看转写和说话人标签，补上聊天记录之外的细节。</p></div>
-      </div>
     </div>
   </section>
 
   <section class="section wrap" id="setup">
-    <h2 lang="en">Set up your hub.</h2><h2 lang="zh">搭建你的记忆中心。</h2>
+    <h2 lang="en">Start with one device.</h2><h2 lang="zh">有一台设备，就能开始。</h2>
     <div class="step">
       <div>
         <h3 lang="en">Choose where to run it</h3><h3 lang="zh">选择运行设备</h3>
-        <p lang="en">Start with one device. The commands here run from the <a href="https://github.com/gyf2026/MemoBaton">source directory</a>. Follow the full guide for prerequisites, first sign-in and updates.</p>
-        <p lang="zh">先选一台设备。这些命令在<a href="https://github.com/gyf2026/MemoBaton">源码仓库</a>根目录执行。环境准备、首次登录和更新步骤见安装指南。</p>
+        <p lang="en">An ARM64 Android phone can host the hub on its own. On Mac or Windows, install the released app with one command. For Docker or a server build, run the commands from the repository root.</p>
+        <p lang="zh">一部 ARM64 安卓手机就能独立运行中心。Mac 和 Windows 可用一条命令安装已发布的桌面版。使用 Docker 或编译服务端时，请在源码根目录执行命令。</p>
+        <p lang="en">To add a second device, make sure it can reach the hub. Under Connected devices, create a one-time pairing link. Scan the QR code on Android or paste the link. Only pair devices you trust.</p>
+        <p lang="zh">想在另一台设备上继续？先确认它能访问中心，在「已连接设备」生成一次性配对链接。安卓端可扫码，也可以粘贴链接。只为自己信任的设备配对。</p>
         <a class="more" href="https://github.com/gyf2026/MemoBaton/blob/main/docs/GETTING_STARTED.md"><span lang="en">Installation guide</span><span lang="zh">安装指南</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
       <div class="platforms">
         <details name="platform" open>
+          <summary><span><span lang="en">Desktop app</span><span lang="zh">桌面伴侣</span> · macOS / Windows</span></summary>
+          <p lang="en">After the first public release, these commands download and run the installer from GitHub.</p>
+          <p lang="zh">首版公开发布后，以下命令会直接从 GitHub 下载并执行安装脚本。</p>
+          <div class="installCommand">
+            <strong>macOS · Terminal</strong>
+            <button type="button" aria-live="polite"><span lang="en">Copy command</span><span lang="zh">复制命令</span></button>
+            <pre><code>(installer=$(curl -fsSL https://github.com/gyf2026/MemoBaton/releases/latest/download/install-macos.sh) &amp;&amp; /bin/bash -c "$installer")</code></pre>
+          </div>
+          <div class="installCommand">
+            <strong>Windows · PowerShell</strong>
+            <button type="button" aria-live="polite"><span lang="en">Copy command</span><span lang="zh">复制命令</span></button>
+            <pre><code>&amp; ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing -ErrorAction Stop https://github.com/gyf2026/MemoBaton/releases/latest/download/install-windows.ps1)))</code></pre>
+          </div>
+          <p lang="en">Open MemoBaton in Applications on Mac or use the desktop shortcut on Windows.</p>
+          <p lang="zh">安装后，从 Mac「应用程序」或 Windows 桌面快捷方式打开 MemoBaton。</p>
+        </details>
+        <details name="platform">
           <summary>Docker</summary>
           <p lang="en">Build the image with Docker Compose. On a new volume, initialize the owner before starting the service. Keep the credentials printed by the second command private.</p>
           <p lang="zh">用 Docker Compose 构建镜像。首次使用新数据卷时，先初始化主人身份，再启动服务。第二条命令会显示凭据，请妥善保存，勿分享终端记录。</p>
@@ -154,21 +174,25 @@ docker compose -f rust/docker-compose.yml up -d</code></pre>
     </div>
     <div class="step">
       <div>
-        <h3 lang="en">Connect two assistants</h3><h3 lang="zh">接入两位助手</h3>
-        <p lang="en">Use MCP over HTTP, the stdio bridge or an HTTP Skill. Each assistant needs its own access grant.</p>
-        <p lang="zh">可通过 MCP HTTP、stdio 桥接或 HTTP Skill 接入。请为每个助手单独授权。</p>
+        <h3 lang="en">Try your first handoff</h3><h3 lang="zh">试着接续一次对话</h3>
+        <p lang="en">For cloud agents such as Muse and Dots, choose remote MCP and an HTTPS address the agent can reach. Local tools can also use the stdio bridge.</p>
+        <p lang="zh">接入 Muse、Dots 等云端 Agent 时，选择「非本地」及 MCP，使用对方可访问的 HTTPS 地址。本机工具也可以使用 stdio 桥接。</p>
         <a class="more" href="https://github.com/gyf2026/MemoBaton/blob/main/docs/AGENTS_GUIDE.md"><span lang="en">Assistant setup guide</span><span lang="zh">助手接入指南</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
       <ol>
-        <li><span lang="en">In the hub, choose which categories and sources each assistant may access.</span><span lang="zh">在记忆中心选择每位助手可访问的类目和来源。</span></li>
-        <li><span lang="en">Follow the connection instructions in each client. Have the assistant check its permissions before reading or writing.</span><span lang="zh">按各自客户端的接入指引完成配置。请助手先核对权限，再读写记录。</span></li>
-        <li><span lang="en">Ask one assistant to save a real decision you approve. Ask the other to resume the same project and check the original request.</span><span lang="zh">让第一位助手保存一条你同意记录的真实决定。再让另一位接手同一项目，核对原始要求。</span></li>
+        <li><span lang="en">Choose “Connect agent” for each assistant. Give the first project write access and the second project read access for the relevant sources. Review each grant, generate the configuration and apply it in the client.</span><span lang="zh">分别点击「接入 Agent」，给第一位助手项目写入权，给第二位助手相应来源的项目读取权。核对权限后点击「授权并生成配置」，再按提示应用到各自的客户端。</span></li>
+        <li><span lang="en">Ask the first assistant, “Save this decision in the Demo project. The demo moved to Thursday and still needs to work offline.” Check that it appears in your hub.</span><span lang="zh">告诉第一位助手：“请在演示项目里记下，演示提前到周四，仍要支持离线运行。”在中心确认记录已保存。</span></li>
+        <li><span lang="en">Ask the second, “Check the Demo project. When is the demo and what do I need to test?” Look for Thursday and an offline rehearsal.</span><span lang="zh">问第二位助手：“查一下演示项目，哪天演示？还要测什么？”看看它能否找出周四的日期和断网彩排的要求。</span></li>
       </ol>
     </div>
   </section>
   <section id="privacy" class="dark section">
     <div class="wrap row">
-      <h2 lang="en">You decide<br>who sees what.</h2><h2 lang="zh">谁能看什么，<br>由你决定。</h2>
+      <div>
+        <h2 lang="en">You decide<br>who sees what.</h2><h2 lang="zh">谁能看什么，<br>由你决定。</h2>
+        <p lang="zh" class="tagline">让记忆归你所有，让上下文随你延续。</p>
+        <p lang="en" class="tagline">Keep your memories. Take your context with you.</p>
+      </div>
       <div>
         <p lang="en">Your hub stores records on the device you choose. Grant access by category and source. Project read access includes all projects and conversations outside projects within those sources.</p>
         <p lang="zh">记录保存在你选择的设备上。按类目和来源授权后，项目读取权限会覆盖允许来源中的全部项目及非项目助手对话。</p>

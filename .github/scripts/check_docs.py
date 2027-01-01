@@ -1,5 +1,6 @@
 """Check documentation paths in the Git index and files in the Pages build."""
 
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 import posixpath
@@ -68,6 +69,18 @@ for suffix, readme in [("", "README.md"), (".zh-CN", "README.zh-CN.md")]:
             errors.append(f"{readme} should include {media}")
         if stem != "banner" and media not in built:
             errors.append(f"Missing site media {media}")
+
+# Keep the commands users paste identical across languages and the built site.
+homepage = unescape((site / "index.html").read_text(encoding="utf-8"))
+for script in ("install-macos.sh", "install-windows.ps1"):
+    url = "https://github.com/gyf2026/MemoBaton/releases/latest/download/" + script
+    commands = [line for line in Path("README.md").read_text(encoding="utf-8").splitlines() if url in line]
+    if len(commands) != 1 or f"<code>{commands[0]}</code>" not in homepage:
+        errors.append(f"Missing or inconsistent one-line installer for {script}")
+        continue
+    for guide in ("README.zh-CN.md", "docs/GETTING_STARTED.md"):
+        if commands[0] not in Path(guide).read_text(encoding="utf-8").splitlines():
+            errors.append(f"{guide} should include the same command for {script}")
 
 if errors:
     raise SystemExit("\n".join(errors))

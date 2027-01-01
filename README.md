@@ -11,11 +11,23 @@
   <a href="LICENSE">Apache 2.0</a>
 </p>
 
-# Switch assistants. Pick up where you left off.
+# Your choice of AI. Your memory.
 
-**MemoBaton is a self-hosted memory hub for AI assistants.** Plan a change with Claude, implement it with Codex, then return to Claude to review the result. Each assistant can retrieve the original request, later corrections and open tasks you chose to share.
+**MemoBaton — A simple, self-hosted memory and context hub that puts you in control.**
 
-One Rust server stores your data in SQLite. Basic handoff works without an additional language model, microphone or subscription to a memory service. You choose which assistants can read or write through MCP or the HTTP API.
+> Keep your memories. Take your context with you.
+
+Keep the AI conversations, meeting decisions and tasks you choose. Start on your phone and continue at your computer. You decide where records live and what each assistant can read or write.
+
+**Once connected, just ask.** Tell your assistant, “Remember that the demo moved to Thursday and still needs to work offline.” Check that the hub saved the decision. Next time, ask “What should I test before the demo?” An authorized assistant can look up the new date and the offline requirement. Basic handoffs need no extra language model or microphone.
+
+**Android · Windows · macOS · Docker · Linux**
+
+- **Choose where your records live.** Run the hub on Android, Windows, macOS or Linux, or deploy with Docker. Connect your other devices to the same hub.
+- **Bring spoken decisions into context.** Record a meeting on your phone and send it to your remote hub for transcription and summarization. Once configured, you can let an agent use the summary. Verbatim transcripts need separate permission.
+- **Decide what each assistant can do.** For example, let Muse add tasks and Dots read them. If you want Dots to plan around your writing schedule, grant access to the relevant profile sources too.
+
+[Connect and authorize each assistant separately](docs/AGENTS_GUIDE.md#grant-access). Only records submitted by connected clients reach the hub. It does not automatically import your entire chat history.
 
 ## See a handoff
 
@@ -29,9 +41,35 @@ Imagine you’re adding an export button to a travel journal called **Field Note
 
 ![Field Notes demo showing the request, correction and reported outcome in MemoBaton](docs/assets/demo/handoff.gif)
 
-The desktop demo is an English translation preview. The desktop interface currently uses Chinese. Conversations and test counts are fictional. Each assistant needs a connection and must actually use the tools. MemoBaton cannot see a conversation that a client has never shared.
+The demo runs in the English desktop console. Conversations and test counts are fictional. Each assistant needs a connection and must actually use the tools. MemoBaton cannot see a conversation that a client has never shared.
 
 ## Quick start
+
+1. **Start with one device.** An [ARM64 Android phone](android/README.md) can host the hub by itself. You can also install the desktop app or use Docker below.
+2. **Connect an assistant.** Choose **Connect agent**, review permissions, generate the configuration and apply it in your client. [Try saving and retrieving a decision](docs/AGENTS_GUIDE.md#try-a-real-handoff).
+3. **Add devices when you need them.** Make sure your other device can reach the hub. Under **Connected devices**, generate a one-time link. Scan the QR code on Android or paste the link on a trusted device to [pair it](docs/GETTING_STARTED.md#devices).
+
+Switch between **简体中文** and **English** on the sign-in page or in the desktop sidebar. Your browser remembers the choice.
+
+### Install the desktop app with one command
+
+Once the first public desktop release is available, run the command for your platform from any directory. It downloads and runs the installer from GitHub. Open MemoBaton in Applications on macOS or use the desktop shortcut on Windows.
+
+**macOS Terminal**
+
+```sh
+(installer=$(curl -fsSL https://github.com/gyf2026/MemoBaton/releases/latest/download/install-macos.sh) && /bin/bash -c "$installer")
+```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing -ErrorAction Stop https://github.com/gyf2026/MemoBaton/releases/latest/download/install-windows.ps1)))
+```
+
+[Review the installers, install offline or update](docs/GETTING_STARTED.md#desktop-app)
+
+### Docker Compose
 
 With Docker Compose and Linux containers, run these commands from the repository root on a **fresh installation**. The first build downloads dependencies. The second command prints private credentials. Use a private terminal, save the credentials securely and never paste them into a chat or issue.
 
@@ -60,7 +98,7 @@ Choose **Connect agent** (「接入 Agent」) and create a separate grant for ea
 
 <table>
 <tr>
-<td width="73%" valign="top"><img src="docs/assets/demo/desktop.png" alt="English translation preview of the desktop console"><br><sub>Desktop · English translation preview</sub></td>
+<td width="73%" valign="top"><img src="docs/assets/demo/desktop.png" alt="Desktop console in English"></td>
 <td width="27%" valign="top"><img src="docs/assets/demo/mobile.png" alt="MemoBaton mobile interface with sample data"><br><sub>Mobile · English</sub></td>
 </tr>
 </table>

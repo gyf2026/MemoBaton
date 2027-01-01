@@ -2,6 +2,10 @@
 
 Independent cross-platform Rust desktop workspace shared by **macOS** and **Windows**. Kept in its own Cargo workspace (`rust/desktop/Cargo.toml`) so it never collides with `rust/Cargo.toml`, `rust/Cargo.lock`, or Linux/Docker server builds.
 
+## Install the desktop app
+
+[macOS installer](scripts/install-macos.sh) · [Windows installer](scripts/install-windows.ps1) · [Installation and updates](../../docs/GETTING_STARTED.md#desktop-app) · [中文安装说明](../../docs/GETTING_STARTED.md#桌面版安装)
+
 ## Architecture
 
 - **`crates/memobaton-desktop-core/`** — Shared desktop core:

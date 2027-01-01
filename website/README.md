@@ -17,9 +17,9 @@ The browser language selects English or Chinese on first visit. Use the header s
 
 ## Localized media / 双语素材
 
-The English desktop screenshot and GIF are translation previews. The desktop app currently uses Chinese. The screenshots and handoff animation in [docs/assets/demo](../docs/assets/demo/) use separate files for each language. The language switch also changes the enlarged view and its full-size link. Selecting a handoff opens the animation on demand.
+Capture the English desktop screenshot and GIF in the desktop console itself. Choose English on the sign-in page or in the sidebar before recording. The screenshots and handoff animation in [docs/assets/demo](../docs/assets/demo/) use separate files for each language. The language switch also changes the enlarged view and its full-size link. Selecting a handoff opens the animation on demand.
 
-两种语言各有一套截图和交接动图。页面根据语言切换预览、放大图和原图链接，点击播放才加载动图。替换素材后，请分别访问上面的两个预览地址并检查放大效果。
+请在桌面控制台登录页或侧栏切换语言后录制，两种语言各有一套截图和交接动图。页面根据语言切换预览、放大图和原图链接，点击播放才加载动图。替换素材后，请分别访问上面的两个预览地址并检查放大效果。
 
 | Language / 语言 | Desktop / 桌面 | Phone / 手机 | Handoff / 交接 |
 |---|---|---|---|

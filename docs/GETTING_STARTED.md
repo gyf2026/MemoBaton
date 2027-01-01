@@ -2,7 +2,40 @@
 
 [Documentation](README.md) · [安装与部署](#安装与部署) · [Connect assistants](AGENTS_GUIDE.md)
 
-Choose one installation method. You need one hub, even if several assistants or devices use it. Run commands from the source repository root unless stated otherwise. Pick an unused port. The default is `8766` and the installers reserve `8765`.
+**New to MemoBaton?** Start with one device. An [ARM64 Android phone](../android/README.md) can host a hub on its own. On Mac or Windows, use the [desktop installer](#desktop-app). Once the hub is running, [connect an assistant](AGENTS_GUIDE.md#grant-access) and ask it to save a decision. You can [pair another device](#devices) later. No extra language model is needed for basic handoffs.
+
+Choose one installation method. You need one hub, even if several assistants or devices use it. Only the source build and Docker commands require the repository root. Pick an unused port. The default is `8766` and the installers reserve `8765`.
+
+## Desktop app
+
+The desktop companion includes the server and both web interfaces. It can also connect to an existing hub. Quit the app before updating. The installer leaves hub data and preferences in place and does not launch the app automatically.
+
+After the first public desktop release, run one command from any directory. It downloads and executes the [macOS](../rust/desktop/scripts/install-macos.sh) or [Windows](../rust/desktop/scripts/install-windows.ps1) installer from the [latest release](https://github.com/gyf2026/MemoBaton/releases/latest). Review the script before running it. It checks the matching ZIP against the release’s `SHA256SUMS.txt`.
+
+**macOS Terminal**
+
+```sh
+(installer=$(curl -fsSL https://github.com/gyf2026/MemoBaton/releases/latest/download/install-macos.sh) && /bin/bash -c "$installer")
+```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing -ErrorAction Stop https://github.com/gyf2026/MemoBaton/releases/latest/download/install-windows.ps1)))
+```
+
+- **macOS** · Apple silicon or Intel. Open MemoBaton in Applications. The installer uses `~/Applications` when the system directory is not writable or a user copy exists.
+- **Windows x64** · PowerShell 5.1 or later. The app installs under `%LOCALAPPDATA%\Programs\MemoBaton` and creates a shortcut on your desktop.
+
+**Offline or before the first public release** · Use a trusted desktop ZIP from [desktop packaging](../rust/desktop/README.md) and its 64-character SHA-256. Replace the sample filename and digest below. Local macOS builds write `SHA256SUMS`, and local Windows builds write `.zip.sha256`. Leave the ZIP intact.
+
+```sh
+bash rust/desktop/scripts/install-macos.sh --archive ./MemoBaton-macos-arm64.zip --sha256 EXPECTED_SHA256
+```
+
+```powershell
+.\rust\desktop\scripts\install-windows.ps1 -Archive .\MemoBaton-windows-1.0.0-x64.zip -Sha256 EXPECTED_SHA256
+```
 
 ## Docker Compose
 
@@ -77,7 +110,31 @@ Check the restored data before switching the live deployment. [Recovery details]
 
 [中文文档](README.md#中文文档) · [接入助手](AGENTS_GUIDE.md#接入助手)
 
-在一台可信设备上选择一种安装方式。以下命令从源码仓库根目录运行。默认使用 `8766`，安装脚本保留 `8765`。如要更换端口，Docker 部署设置 `MEMOBATON_PORT`，独立服务安装时使用 `--port` 或 `-Port`。
+**第一次使用？** 选一台设备就够了。一部 [ARM64 安卓手机](../android/README.md)就能运行中心，Mac 和 Windows 可以使用[桌面安装脚本](#桌面版安装)。启动后先[接入助手](AGENTS_GUIDE.md#接入助手)，请它保存一条决定，再到中心核对。需要跨端使用时再[配对其他设备](#手机和其他设备)。基础接续无需额外配置大模型。
+
+在一台可信设备上选择一种安装方式。只有源码构建和 Docker 部署需要从仓库根目录运行。默认使用 `8766`，安装脚本保留 `8765`。如要更换端口，Docker 部署设置 `MEMOBATON_PORT`，独立服务安装时使用 `--port` 或 `-Port`。
+
+### 桌面版安装
+
+首个桌面版公开发布后，在任意目录执行一条命令即可安装，无需先下载源码。命令会从 [GitHub 最新发布页](https://github.com/gyf2026/MemoBaton/releases/latest)下载并执行脚本。运行前可查看 [Mac 脚本](../rust/desktop/scripts/install-macos.sh)和 [Windows 脚本](../rust/desktop/scripts/install-windows.ps1)。脚本会校验桌面 ZIP 的 SHA-256。更新时请先退出 MemoBaton，再执行相同命令。中心数据会保留。
+
+**macOS 终端**
+
+```sh
+(installer=$(curl -fsSL https://github.com/gyf2026/MemoBaton/releases/latest/download/install-macos.sh) && /bin/bash -c "$installer")
+```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing -ErrorAction Stop https://github.com/gyf2026/MemoBaton/releases/latest/download/install-windows.ps1)))
+```
+
+- **macOS**　支持 Apple 芯片和 Intel。安装后在 Finder 的「应用程序」中打开 MemoBaton。系统目录不可写或用户目录已有副本时，安装到 `~/Applications`。
+- **Windows x64**　使用 PowerShell 5.1 或更高版本。程序位于 `%LOCALAPPDATA%\Programs\MemoBaton`，安装后双击桌面上的 MemoBaton 快捷方式。
+- **离线安装或尚未发布首版**　按[离线命令示例](#desktop-app)传入未解压的桌面 ZIP 和来自可信构建的 64 位十六进制 SHA-256。Mac 从打包目录的 `SHA256SUMS` 读取 ZIP 对应值，Windows 查看同名 `.zip.sha256`。源码包和独立服务端包不适用。
+
+### 其他部署方式
 
 **Docker Compose**　使用 Linux 容器模式和 Compose v2 或更新版本。全新安装时，按[快速开始](../README.zh-CN.md#快速开始)构建、初始化并启动。第二条命令会在终端输出凭据，私下保存。运行 `docker compose -f rust/docker-compose.yml ps` 查看健康状态。停用时用 `stop`，恢复时用 `start`。请保留数据卷，`down -v` 会删除卷内数据。
 

@@ -11,11 +11,23 @@
   <a href="LICENSE">Apache 2.0</a>
 </p>
 
-# 换个 AI，接着做。
+# 用哪个 AI，记忆都归你。
 
-**MemoBaton 是一个由你掌控的跨 AI 记忆中心。** 在 Claude 里讨论需求，换到 Codex 写代码，再回 Claude 看结果。只要你授权共享，下一位助手就能查看你的原话、后续纠正和未完成的待办。
+**MemoBaton（续记）｜由你掌控，简单易用的个人记忆与上下文中心。**
 
-你可以在自己的设备上运行一个 Rust 服务，用 SQLite 保存数据。基础接续不需要额外的大模型、麦克风或记忆服务订阅。你决定哪些助手可以通过 MCP 或 HTTP 接口读取和写入。
+> 让记忆归你所有，让上下文随你延续。
+
+把你想保留的 AI 对话、会议决定和待办集中起来。手机上记录，电脑上继续。数据存在哪里、允许哪些助手读写，都由你决定。
+
+**接入后，像平时一样说话就行。** 告诉助手“请记住，演示提前到周四，仍要支持离线运行”。确认记录已保存后，下次问“演示前还要测什么？”获授权的助手就能查到改期记录和离线要求。基础接续无需额外的大模型或麦克风。
+
+**Android · Windows · macOS · Docker · Linux**
+
+- **你选在哪里保存。** 安卓手机、Windows 和 Mac 都能独立运行中心。也可以把中心部署在 Linux 服务器或 Docker 上，让手机和电脑连接到它。
+- **你决定哪些现实记录能成为上下文。** 手机录音可以交给远端中心转写和整理。配置好相应功能后，你可以让助手参考会议摘要。读取逐字转写需要单独授权。
+- **你决定每个助手能做什么。** 例如，允许 Muse 添加待办，让 Dots 读取待办。若希望 Dots 结合你的作息安排日程，再授权它读取相应来源的个人画像。
+
+请为每个助手[单独配置连接和权限](docs/AGENTS_GUIDE.md#接入助手)。中心只接收接入端按授权实际提交的内容，不会自动导入各平台的全部历史。
 
 ## 一次接续是怎样发生的
 
@@ -32,6 +44,32 @@
 演示在真实界面中使用虚构对话和测试数字。每位助手都需要接入并实际调用工具。助手没有分享过的对话，中心无法自行读取。
 
 ## 快速开始
+
+1. **选一台设备。** 一部 [ARM64 安卓手机](android/README.md)就能独立运行中心。也可以用下方命令安装桌面版，或用 Docker 部署。
+2. **接入助手。** 点击「接入 Agent」，核对权限并生成配置，按提示在客户端应用。试着[保存并接续一条决定](docs/AGENTS_GUIDE.md#第一次接续)。
+3. **按需添加设备。** 确认新设备能访问中心后，在「已连接设备」生成一次性链接。用安卓手机扫码，或在可信设备上粘贴链接完成[配对](docs/GETTING_STARTED.md#手机和其他设备)。
+
+登录页或桌面侧栏可切换 **English** 和 **简体中文**，浏览器会记住你的选择。
+
+### 一条命令安装桌面版
+
+首个桌面版公开发布后，在任意目录执行对应命令即可从 GitHub 下载并运行安装脚本，无需克隆仓库。Mac 安装后从「应用程序」打开 MemoBaton，Windows 使用桌面快捷方式。
+
+**macOS 终端**
+
+```sh
+(installer=$(curl -fsSL https://github.com/gyf2026/MemoBaton/releases/latest/download/install-macos.sh) && /bin/bash -c "$installer")
+```
+
+**Windows PowerShell**
+
+```powershell
+& ([scriptblock]::Create((Invoke-RestMethod -UseBasicParsing -ErrorAction Stop https://github.com/gyf2026/MemoBaton/releases/latest/download/install-windows.ps1)))
+```
+
+[检查安装脚本、离线安装与更新](docs/GETTING_STARTED.md#桌面版安装)
+
+### Docker Compose
 
 已安装 Docker Compose 并使用 Linux 容器时，在仓库根目录运行以下命令。适用于**全新安装**。首次构建会下载依赖。第二条命令会显示私密凭据，请在私人终端中执行，妥善保存，避免粘贴到对话或公开问题中。
 

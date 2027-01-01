@@ -4,7 +4,7 @@ const pageTitle = document.title
 
 function setLanguage(language) {
   root.lang = language
-  document.title = language === 'zh' ? 'MemoBaton — 你自己的跨 AI 记忆中心' : pageTitle
+  document.title = language === 'zh' ? 'MemoBaton — 由你掌控，简单易用的个人记忆与上下文中心' : pageTitle
 }
 
 setLanguage(root.lang)
@@ -41,10 +41,7 @@ for (const anchor of document.querySelectorAll('[data-preview]')) {
     const caption = anchor.dataset.preview === 'gif'
       ? (root.lang === 'zh' ? '旅行日记项目交接演示' : 'Field Notes project handoff')
       : anchor.querySelector('img').alt
-    const translated = root.lang === 'en' && anchor.dataset.preview !== 'mobile'
-    byId('caption').textContent = translated
-      ? caption + ' · English translation preview with fictional data. The desktop app currently uses Chinese.'
-      : caption
+    byId('caption').textContent = caption
     byId('full').href = anchor.href
     preview.alt = caption
     preview.src = anchor.href
@@ -54,3 +51,31 @@ for (const anchor of document.querySelectorAll('[data-preview]')) {
 byId('dismiss').onclick = () => viewer.close()
 viewer.onclick = (event) => { if (event.target === viewer) viewer.close() }
 viewer.onclose = () => preview.removeAttribute('src')
+
+for (const row of document.querySelectorAll('.installCommand')) {
+  const button = row.querySelector('button')
+  const code = row.querySelector('code')
+  const en = button.querySelector('[lang=en]')
+  const zh = button.querySelector('[lang=zh]')
+  let reset
+  button.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent)
+      en.textContent = 'Copied'
+      zh.textContent = '已复制'
+    } catch {
+      const range = document.createRange()
+      range.selectNodeContents(code)
+      const selection = window.getSelection()
+      selection.removeAllRanges()
+      selection.addRange(range)
+      en.textContent = 'Copy selected text'
+      zh.textContent = '请手动复制选中内容'
+    }
+    clearTimeout(reset)
+    reset = setTimeout(() => {
+      en.textContent = 'Copy command'
+      zh.textContent = '复制命令'
+    }, 2400)
+  }
+}

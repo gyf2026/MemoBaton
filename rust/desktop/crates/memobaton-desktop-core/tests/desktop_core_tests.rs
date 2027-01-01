@@ -1882,6 +1882,8 @@ async fn timer_replays_original_audio_after_source_and_global_pauses() {
     }
     assert_eq!(attempts.load(Ordering::SeqCst), 10);
     assert_eq!(*accepted.lock().unwrap(), [b1, a1, a2, a3, b2]);
+    // Both closures and controllers hold the SQLite queues open on Windows.
+    drop((enqueue_a, enqueue_b, a, b));
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -1940,5 +1942,6 @@ async fn manual_pause_resume_stop_flushes_bound_tail_after_restart() {
     let (ctrl, _) = replay_host(&dir, &target, &secrets, &tray, true, 64000);
     ctrl.flush_due_queue(now + 1000).await.unwrap();
     assert_eq!(*seen.lock().unwrap(), vec![(6400, true), (0, true)]);
+    drop(ctrl);
     std::fs::remove_dir_all(dir).unwrap();
 }

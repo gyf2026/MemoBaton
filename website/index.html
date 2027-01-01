@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MemoBaton — Self-hosted memory for AI assistants</title>
   <meta name="description" content="Let AI assistants pick up a project with your original instructions, corrections and open tasks. Run MemoBaton on your own computer, server or Android device.">
+  <script>
+    // Select the locale before the browser paints the hero or loads the screenshots.
+    const preferred = new URLSearchParams(location.search).get('lang') || navigator.language
+    document.documentElement.lang = /^zh/i.test(preferred) ? 'zh' : 'en'
+  </script>
   <link rel="icon" href="../docs/assets/memobaton-icon.png">
   <link rel="stylesheet" href="./styles.css">
   <script src="./site.js" defer></script>
@@ -43,8 +48,10 @@
       <p lang="zh">把需求原话、后续纠正和未完成的事，留在你自己的记忆中心。授权下一个 AI 接手，少讲一遍前因后果。</p>
       <div class="actions">
         <a href="#setup" class="primary"><span lang="en">Get started</span><span lang="zh">开始使用</span></a>
-        <a class="watch" data-preview="gif" href="../docs/assets/demo/handoff.gif"><svg class="icon" aria-hidden="true"><use href="#play"/></svg><span lang="en">Watch a handoff</span><span lang="zh">观看交接演示</span></a>
+        <a lang="en" class="watch" data-preview="gif" href="../docs/assets/demo/handoff.gif"><svg class="icon" aria-hidden="true"><use href="#play"/></svg>Watch a handoff</a>
+        <a lang="zh" class="watch" data-preview="gif" href="../docs/assets/demo/handoff.zh-CN.gif"><svg class="icon" aria-hidden="true"><use href="#play"/></svg>观看交接演示</a>
       </div>
+      <small lang="en" class="translation">English translation preview with fictional data. The desktop app currently uses Chinese.</small>
     </div>
     <figure class="handoff">
       <img class="art" src="./baton.svg" width="600" height="520" alt="">
@@ -70,15 +77,23 @@
         <p lang="en">Open the project on your phone to see what changed. Switch to your computer to check the original conversation and pick the next task.</p>
         <p lang="zh">在手机上看项目有哪些新进展。回到电脑前，打开原始对话核对细节，再选下一件要做的事。</p>
       </div>
-      <div class="screens">
+      <div class="screens" lang="en">
         <a href="../docs/assets/demo/desktop.png" data-preview="desktop">
-          <img src="../docs/assets/demo/desktop.png" alt="MemoBaton desktop project view" data-alt="MemoBaton 桌面项目界面" width="1440" height="900">
+          <img loading="lazy" src="../docs/assets/demo/desktop.png" alt="MemoBaton desktop project view" width="1440" height="900">
         </a>
         <a href="../docs/assets/demo/mobile.png" data-preview="mobile">
-          <img src="../docs/assets/demo/mobile.png" alt="MemoBaton on a phone" data-alt="MemoBaton 手机界面" width="390" height="844">
+          <img loading="lazy" src="../docs/assets/demo/mobile.png" alt="MemoBaton on a phone" width="390" height="844">
         </a>
       </div>
-      <p class="note" lang="en">Screenshots and demo use a fictional project. Select an image to enlarge it.</p>
+      <div class="screens" lang="zh">
+        <a href="../docs/assets/demo/desktop.zh-CN.png" data-preview="desktop">
+          <img loading="lazy" src="../docs/assets/demo/desktop.zh-CN.png" alt="MemoBaton 桌面项目界面" width="1440" height="900">
+        </a>
+        <a href="../docs/assets/demo/mobile.zh-CN.png" data-preview="mobile">
+          <img loading="lazy" src="../docs/assets/demo/mobile.zh-CN.png" alt="MemoBaton 手机界面" width="390" height="844">
+        </a>
+      </div>
+      <p class="note" lang="en">English translation preview. The desktop app currently uses Chinese. Screenshots and demo use fictional data.</p>
       <p class="note" lang="zh">截图和演示使用虚构项目数据。点击图片可放大查看。</p>
       <div class="features">
         <div><h3 lang="en">Check the exact wording</h3><h3 lang="zh">核对需求原话</h3>

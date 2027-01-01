@@ -49,6 +49,8 @@ p:lang(zh),li:lang(zh) {line-height:1.8}
 .primary:hover {background:#a13200;color:white}
 .watch {gap:8px}
 .watch .icon {color:#d34500}
+.translation {display:block;color:var(--soft);margin-top:17px;font-size:.8rem;max-width:26em}
+#caption {line-height:1.35;max-width:57ch}
 .handoff {position:relative;isolation:isolate}
 .art {width:100%;filter:drop-shadow(0 9px 8px rgb(25 26 31 / .06))}
 .quote {position:absolute;border:1px solid var(--line);padding:1.05em 1.2em;box-shadow:0 6px 28px -12px #181a202b;max-width:53%;background:white;font-size:clamp(.8rem,1.24vw,1.04rem);border-radius:20px;letter-spacing:-.016em}

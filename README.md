@@ -29,7 +29,7 @@ Imagine you’re adding an export button to a travel journal called **Field Note
 
 ![Field Notes demo showing the request, correction and reported outcome in MemoBaton](docs/assets/demo/handoff.gif)
 
-The conversations and test counts shown in the demo are fictional. Each assistant needs a connection and must actually use the tools. MemoBaton cannot see a conversation that a client has never shared.
+The desktop demo is an English translation preview. The desktop interface currently uses Chinese. Conversations and test counts are fictional. Each assistant needs a connection and must actually use the tools. MemoBaton cannot see a conversation that a client has never shared.
 
 ## Quick start
 
@@ -60,8 +60,8 @@ Choose **Connect agent** (「接入 Agent」) and create a separate grant for ea
 
 <table>
 <tr>
-<td width="73%" valign="top"><img src="docs/assets/demo/desktop.png" alt="MemoBaton desktop console with sample project data"></td>
-<td width="27%" valign="top"><img src="docs/assets/demo/mobile.png" alt="MemoBaton mobile interface with sample data"></td>
+<td width="73%" valign="top"><img src="docs/assets/demo/desktop.png" alt="English translation preview of the desktop console"><br><sub>Desktop · English translation preview</sub></td>
+<td width="27%" valign="top"><img src="docs/assets/demo/mobile.png" alt="MemoBaton mobile interface with sample data"><br><sub>Mobile · English</sub></td>
 </tr>
 </table>
 

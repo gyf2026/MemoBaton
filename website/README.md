@@ -15,6 +15,17 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory "$preview"
 
 The browser language selects English or Chinese on first visit. Use the header switch or set `?lang=en` or `?lang=zh`. Press Ctrl+C to stop the preview.
 
+## Localized media / 双语素材
+
+The English desktop screenshot and GIF are translation previews. The desktop app currently uses Chinese. The screenshots and handoff animation in [docs/assets/demo](../docs/assets/demo/) use separate files for each language. The language switch also changes the enlarged view and its full-size link. Selecting a handoff opens the animation on demand.
+
+两种语言各有一套截图和交接动图。页面根据语言切换预览、放大图和原图链接，点击播放才加载动图。替换素材后，请分别访问上面的两个预览地址并检查放大效果。
+
+| Language / 语言 | Desktop / 桌面 | Phone / 手机 | Handoff / 交接 |
+|---|---|---|---|
+| English | `desktop.png` | `mobile.png` | `handoff.gif` |
+| 中文 | `desktop.zh-CN.png` | `mobile.zh-CN.png` | `handoff.zh-CN.gif` |
+
 ## Static build / 静态构建
 
 Run `bash website/build.sh OUTPUT_DIRECTORY` from the repository root. Choose a new or empty directory. The script copies only the website and its assets. It does not publish them. Test both languages, screenshots, playback, keyboard navigation, and the links to the repository before deployment.

@@ -59,6 +59,16 @@ for name in sorted(tracked):
 page = Links("index.html", built)
 page.feed((site / "index.html").read_text(encoding="utf-8"))
 errors.extend(f"Missing site anchor #{anchor}" for anchor in page.fragments - page.ids)
+# Prevent the marketing pages from silently falling back to the other language.
+for suffix, readme in [("", "README.md"), (".zh-CN", "README.zh-CN.md")]:
+    body = Path(readme).read_text(encoding="utf-8")
+    for stem, ext in [("banner", "svg"), ("demo/desktop", "png"), ("demo/mobile", "png"), ("demo/handoff", "gif")]:
+        media = f"assets/{stem}{suffix}.{ext}"
+        if "docs/" + media not in body:
+            errors.append(f"{readme} should include {media}")
+        if stem != "banner" and media not in built:
+            errors.append(f"Missing site media {media}")
+
 if errors:
     raise SystemExit("\n".join(errors))
 print(f"Checked repository documentation and {len(built)} static site files")

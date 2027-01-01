@@ -1,20 +1,13 @@
 const byId = (id) => document.getElementById(id)
 const root = document.documentElement
-const page = new URL(location.href)
 const pageTitle = document.title
-const pictures = document.querySelectorAll('img[data-alt]')
-const altEnglish = Array.from(pictures, (img) => img.alt)
 
 function setLanguage(language) {
   root.lang = language
   document.title = language === 'zh' ? 'MemoBaton — 你自己的跨 AI 记忆中心' : pageTitle
-  pictures.forEach((img, i) => {
-    img.alt = language === 'zh' ? img.dataset.alt : altEnglish[i]
-  })
 }
 
-const language = page.searchParams.get('lang') || navigator.language
-setLanguage(/^zh/i.test(language) ? 'zh' : 'en')
+setLanguage(root.lang)
 byId('lang').onclick = () => {
   setLanguage(root.lang === 'zh' ? 'en' : 'zh')
   const next = new URL(location.href)
@@ -46,9 +39,12 @@ for (const anchor of document.querySelectorAll('[data-preview]')) {
     if (event.ctrlKey || event.metaKey || event.shiftKey || !viewer.showModal) return
     event.preventDefault()
     const caption = anchor.dataset.preview === 'gif'
-      ? (root.lang === 'zh' ? 'Field Notes 项目交接演示' : 'Field Notes project handoff')
+      ? (root.lang === 'zh' ? '旅行日记项目交接演示' : 'Field Notes project handoff')
       : anchor.querySelector('img').alt
-    byId('caption').textContent = caption
+    const translated = root.lang === 'en' && anchor.dataset.preview !== 'mobile'
+    byId('caption').textContent = translated
+      ? caption + ' · English translation preview with fictional data. The desktop app currently uses Chinese.'
+      : caption
     byId('full').href = anchor.href
     preview.alt = caption
     preview.src = anchor.href

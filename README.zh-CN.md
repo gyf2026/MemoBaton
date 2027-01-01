@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/banner.svg" width="100%" alt="MemoBaton">
+  <img src="docs/assets/banner.zh-CN.svg" width="100%" alt="MemoBaton">
 </p>
 
 <p align="center">
@@ -27,7 +27,7 @@
 2. **Codex 接手开发。** 它读到格式变了，也看到照片仍须保留在本机。完成 Markdown 导出测试后，它把结果写回项目。
 3. **Claude 回读结果。** 你再问进展时，它可以对照需求原话和测试结果回答。是否验收，由你决定。
 
-![Field Notes 示例，查看需求纠正与另一位助手上报的结果](docs/assets/demo/handoff.gif)
+![Field Notes 示例，查看需求纠正与另一位助手上报的结果](docs/assets/demo/handoff.zh-CN.gif)
 
 演示在真实界面中使用虚构对话和测试数字。每位助手都需要接入并实际调用工具。助手没有分享过的对话，中心无法自行读取。
 
@@ -60,8 +60,8 @@ docker compose -f rust/docker-compose.yml up -d --wait
 
 <table>
 <tr>
-<td width="73%" valign="top"><img src="docs/assets/demo/desktop.png" alt="桌面控制台示例"></td>
-<td width="27%" valign="top"><img src="docs/assets/demo/mobile.png" alt="移动界面示例"></td>
+<td width="73%" valign="top"><img src="docs/assets/demo/desktop.zh-CN.png" alt="桌面控制台示例"></td>
+<td width="27%" valign="top"><img src="docs/assets/demo/mobile.zh-CN.png" alt="移动界面示例"></td>
 </tr>
 </table>
 

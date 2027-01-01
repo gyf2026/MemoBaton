@@ -265,9 +265,26 @@ jobs:
       - name: Smoke-test both entry points without model downloads
         run: |
           set -euo pipefail
-          id=$(docker run -d -p 127.0.0.1::8766 -e MEMOBATON_DISABLE_AUTO_MODEL_DOWNLOAD=1 memobaton-server:rust-ci \
+          id=$(docker run -d --health-interval=2s --health-start-period=4s -p 127.0.0.1::8766 -e MEMOBATON_DISABLE_AUTO_MODEL_DOWNLOAD=1 memobaton-server:rust-ci \
             bash -ec 'memobaton-server --data-dir /data pair-local --json >/dev/null && exec memobaton-server')
           trap 'docker rm -fv "$id" >/dev/null' EXIT
           addr=$(docker port "$id" 8766/tcp)
-          curl -fsS --retry 10 --retry-connrefused "http://$addr/" | grep -q '/assets/'
-          curl -fsS "http://$addr/mobile/" | grep -q './assets/'
+          # The port can be open while the one-time bootstrap is still running.
+          for attempt in {1..30}; do
+            state=$(docker inspect -f '{{.State.Health.Status}}' "$id")
+            if [[ "$state" == healthy ]]; then break; fi
+            if [[ "$(docker inspect -f '{{.State.Running}}' "$id")" != true ]]; then break; fi
+            sleep 1
+          done
+          if [[ "$state" != healthy ]]; then
+            docker inspect -f '{{json .State.Health}}' "$id"
+            exit 1
+          fi
+          test "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "http://$addr/api/status")" = 401
+          for route in / /mobile/; do
+            curl -fsS --max-time 10 "http://$addr$route" -o "$RUNNER_TEMP/index.html"
+            asset=$(grep -Eo 'src="(\./|/)assets/[^"]+\.js"' "$RUNNER_TEMP/index.html" | head -1 | cut -d'"' -f2)
+            [[ -n "$asset" ]]
+            curl -fsS --max-time 10 "http://$addr$route${asset#*/}" -o "$RUNNER_TEMP/entry.js"
+            test -s "$RUNNER_TEMP/entry.js"
+          done

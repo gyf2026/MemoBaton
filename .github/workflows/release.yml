@@ -247,6 +247,15 @@ jobs:
           (cd dist-desktop && shasum -a 256 -c SHA256SUMS)
           mkdir -p dist-release
           cp "dist-desktop/MemoBaton-macos-${ARCH}.zip" "dist-release/MemoBaton-macos-${VERSION}-${ARCH}.zip"
+          installer=rust/desktop/scripts/install-macos.sh
+          zip="dist-release/MemoBaton-macos-${VERSION}-${ARCH}.zip"
+          digest=$(shasum -a 256 < "$zip" | awk '{print $1}')
+          apps="$RUNNER_TEMP/Test Applications"
+          for pass in 1 2; do
+            bash "$installer" --archive "$zip" --sha256 "$digest" --applications "$apps"
+            codesign --verify --deep --strict "$apps/MemoBaton.app"
+          done
+          if [[ "$ARCH" == arm64 ]]; then cp "$installer" dist-release/; fi
       - name: Package Windows desktop bundle
         if: runner.os == 'Windows'
         shell: pwsh
@@ -265,6 +274,24 @@ jobs:
             -OutDir dist-desktop
           New-Item -ItemType Directory -Force -Path "dist-release" | Out-Null
           Copy-Item -Force "dist-desktop\MemoBaton-windows-$env:VERSION-$env:ARCH.zip" "dist-release\"
+          $zip = Get-Item "dist-release\MemoBaton-windows-$env:VERSION-$env:ARCH.zip"
+          $digest = (Get-FileHash -LiteralPath $zip.FullName -Algorithm SHA256).Hash
+          $programs = Join-Path $env:RUNNER_TEMP 'Test Programs'
+          $desktop = Join-Path $env:RUNNER_TEMP 'Test Desktop'
+          $installer = './rust/desktop/scripts/install-windows.ps1'
+          foreach ($pass in 1, 2) {
+            & $installer -Archive $zip.FullName -Sha256 $digest -ProgramsDir $programs -DesktopDir $desktop
+            $dir = Join-Path $programs 'MemoBaton'
+            $link = Join-Path $desktop 'MemoBaton.lnk'
+            if (!(Test-Path -LiteralPath $link)) { throw 'Missing desktop shortcut' }
+            $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+            if ($shortcut.TargetPath -ne (Join-Path $dir 'memobaton-desktop.exe') -or
+                $shortcut.WorkingDirectory -ne $dir -or
+                $shortcut.IconLocation.Replace(', ', ',') -ne ((Join-Path $dir 'memobaton.ico') + ',0')) {
+              throw 'Incorrect desktop shortcut'
+            }
+          }
+          Copy-Item -LiteralPath $installer -Destination dist-release
       - uses: actions/upload-artifact@v4
         with:
           name: release-asset-desktop-${{ matrix.platform }}-${{ matrix.arch }}

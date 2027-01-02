@@ -17,7 +17,7 @@ Default hub port is `8766` (`8765` is reserved by the installers). No extra LLM 
 
 ## Desktop app
 
-The desktop companion bundles `memobaton-server`, both web interfaces, system tray residency, a foreground companion panel, and optional local microphone capture. It can also act purely as a remote recorder paired to another hub.
+The desktop app bundles `memobaton-server`, both web interfaces, system tray residency, a foreground panel, and optional local microphone capture. It can also act purely as a remote recorder paired to another hub.
 
 Run one command from any directory to install or update. Quit MemoBaton before updating — your hub data and settings are preserved.
 

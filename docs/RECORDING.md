@@ -11,7 +11,7 @@ Recording is completely **optional**. Your hub works normally without a micropho
 | Device | Capabilities | Guide |
 |---|---|---|
 | **Android app** | Background recording, up to 12h rolling offline queue, automatic retry, and independent voice sample capture | [android/README.md](../android/README.md) |
-| **macOS & Windows desktop companion** | Daily tray recording (CoreAudio / WASAPI), persistent offline queue, and 3–25s voice sample capture | [rust/desktop/README.md](../rust/desktop/README.md) |
+| **macOS & Windows desktop app** | Daily tray recording (CoreAudio / WASAPI), persistent offline queue, and 3–25s voice sample capture | [rust/desktop/README.md](../rust/desktop/README.md) |
 | **ESP32 hardware (experimental)** | Reference firmware & voice-sample protocol for DIY pocket recorders | See [below](#esp32-hardware-experimental) |
 
 ## How the 4-stage pipeline works

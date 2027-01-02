@@ -99,13 +99,21 @@ pub(super) async fn static_web_fallback(
     }
     let is_head = method == axum::http::Method::HEAD;
     let mobile = path == "/mobile" || path.starts_with("/mobile/");
-    let root = if mobile { mobile_dir.as_ref() } else { state.web_dir.as_ref() };
-    let Some(web_dir) = root else {
+    let component = if mobile { "mobile" } else { "web" };
+    let builtin_dir = if mobile {
+        mobile_dir.as_deref().or(state.mobile_dir.as_deref())
+    } else {
+        state.web_dir.as_deref()
+    };
+    let roots = memobaton_core::updates::resolve_web_roots(
+        &state.data_dir,
+        component,
+        builtin_dir,
+        memobaton_core::RELEASE_VERSION,
+    );
+    if roots.active.is_none() && roots.builtin.is_none() {
         return json_error(StatusCode::NOT_FOUND, "not_found", "未配置静态 Web 目录", None);
-    };
-    let Ok(web_root_canon) = std::fs::canonicalize(web_dir) else {
-        return json_error(StatusCode::NOT_FOUND, "not_found", "静态 Web 目录不可用", None);
-    };
+    }
 
     if path == "/mobile" {
         return axum::response::Redirect::permanent("/mobile/").into_response();
@@ -128,24 +136,49 @@ pub(super) async fn static_web_fallback(
     };
 
     if !rel.as_os_str().is_empty() {
-        let candidate = web_root_canon.join(&rel);
-        let cache = if path.starts_with("/assets/") {
+        let is_asset = path.starts_with("/assets/");
+        let cache = if is_asset {
             "public, max-age=31536000, immutable"
         } else {
             "no-cache"
         };
-        if let Some(resp) = serve_web_file(&web_root_canon, &candidate, is_head, cache).await {
-            return resp;
+        let search_roots: Vec<&std::path::Path> = if is_asset {
+            [roots.active.as_deref(), roots.previous.as_deref(), roots.builtin.as_deref()]
+                .into_iter()
+                .flatten()
+                .collect()
+        } else {
+            [roots.active.as_deref(), roots.builtin.as_deref()]
+                .into_iter()
+                .flatten()
+                .collect()
+        };
+        for root_dir in search_roots {
+            let Ok(web_root_canon) = std::fs::canonicalize(root_dir) else {
+                continue;
+            };
+            let candidate = web_root_canon.join(&rel);
+            if let Some(resp) = serve_web_file(&web_root_canon, &candidate, is_head, cache).await {
+                return resp;
+            }
         }
         // Do not return index.html for missing static assets with explicit file extensions.
-        if path.starts_with("/assets/") || rel.extension().is_some() {
+        if is_asset || rel.extension().is_some() {
             return json_error(StatusCode::NOT_FOUND, "not_found", "静态资源不存在", None);
         }
     }
 
-    let index_path = web_root_canon.join("index.html");
-    if let Some(resp) = serve_web_file(&web_root_canon, &index_path, is_head, "no-cache").await {
-        return resp;
+    for root_dir in [roots.active.as_deref(), roots.builtin.as_deref()]
+        .into_iter()
+        .flatten()
+    {
+        let Ok(web_root_canon) = std::fs::canonicalize(root_dir) else {
+            continue;
+        };
+        let index_path = web_root_canon.join("index.html");
+        if let Some(resp) = serve_web_file(&web_root_canon, &index_path, is_head, "no-cache").await {
+            return resp;
+        }
     }
     json_error(StatusCode::NOT_FOUND, "not_found", "Web 入口 index.html 缺失", None)
 }

@@ -21,7 +21,7 @@
 | 架构、插件机制与测试流程 | [开发指南](DEVELOPMENT.zh-CN.md) |
 | HTTP、MCP、OAuth 与共享 SDK 契约 | [API 接口契约](RUST_API_CONTRACT.md) |
 | 从源码构建桌面版、Android 与服务端 | [源码构建指南](BUILD.zh-CN.md) |
-| 各端宿主与核心仓库 | [Memo Core 与服务端](../rust/README.md) · [桌面伴侣](../rust/desktop/README.md) · [Android 宿主](../android/README.md) |
+| 各端宿主与核心仓库 | [Memo Core 与服务端](../rust/README.md) · [桌面应用](../rust/desktop/README.md) · [Android 宿主](../android/README.md) |
 | 硬件协议参考（实验性） | [ESP32 声纹采集协议](esp32-voice-capture-protocol.md) · [ESP32-C3](../firmware/esp32c3-xmini-xx41/README.md) · [ESP32-S3](../firmware/esp32s3-xingzhi-cube-1.54tft-wifi/README.md) |
 | 远程切页快照机制说明 | [远程切页快照](remote-snapshots.md) |
 | 产品官网本地预览与构建 | [官网说明](../website/README.md) |

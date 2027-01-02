@@ -1,6 +1,6 @@
-# MemoBaton Desktop Companion (`rust/desktop`)
+# MemoBaton Desktop App (`rust/desktop`)
 
-Native cross-platform desktop companion for **macOS** and **Windows** — bundling `memobaton-server`, both web interfaces, a foreground companion panel, system tray residency, optional local microphone capture, and voice sample enrollment. Kept in its own Cargo workspace (`rust/desktop/Cargo.toml`) so it stays decoupled from Linux/Docker server builds.
+Native cross-platform desktop app for **macOS** and **Windows** — bundling `memobaton-server`, both web interfaces, a foreground panel, system tray residency, optional local microphone capture, and voice sample enrollment. Kept in its own Cargo workspace (`rust/desktop/Cargo.toml`) so it stays decoupled from Linux/Docker server builds.
 
 ## Install
 

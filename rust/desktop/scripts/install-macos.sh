@@ -1,14 +1,16 @@
 #!/bin/bash
-# Install the current user's desktop companion without touching hub data.
+# Install the current user's desktop app without touching hub data.
 set -euo pipefail
 fail() { echo "MemoBaton: $*" >&2; exit 1; }
-usage() { echo 'Usage: bash install-macos.sh [--archive ZIP --sha256 HEX] [--applications DIRECTORY]'; }
-archive='' digest='' apps=''
+usage() { echo 'Usage: bash install-macos.sh [--archive ZIP --sha256 HEX] [--applications DIRECTORY] [--wait-pid PID] [--relaunch]'; }
+archive='' digest='' apps='' wait_pid='' relaunch=0
 while (( $# )); do
   case "$1" in
     --archive) archive="${2:?missing ZIP}"; shift 2 ;;
     --sha256) digest="${2:?missing SHA-256}"; shift 2 ;;
     --applications) apps="${2:?missing directory}"; shift 2 ;;
+    --wait-pid) wait_pid="${2:?missing PID}"; shift 2 ;;
+    --relaunch) relaunch=1; shift ;;
     --help|-h) usage; exit 0 ;;
     *) usage >&2; exit 2 ;;
   esac
@@ -61,6 +63,12 @@ done
 for file in AppIcon.icns web-dist/index.html mobile-dist/index.html libsherpa-onnx-c-api.dylib libonnxruntime.dylib; do
   [[ -s "$app/Contents/Resources/$file" ]] || fail "Missing resource: $file"
 done
+if [[ -n "$wait_pid" ]]; then
+  for _ in $(seq 1 60); do
+    kill -0 "$wait_pid" 2>/dev/null || break
+    sleep 0.5
+  done
+fi
 if [[ -e "$target" || -L "$target" ]]; then
   check_id "$target" || fail "Refusing to replace an unrelated item at $target"
   if /usr/sbin/lsof -t "$target/Contents/MacOS/memobaton-desktop" "$target/Contents/Resources/memobaton-server" >/dev/null 2>&1; then
@@ -69,6 +77,23 @@ if [[ -e "$target" || -L "$target" ]]; then
   mv "$target" "$work/previous.app"
 fi
 mv "$app" "$target"
+if [[ "$relaunch" -eq 1 ]]; then
+  if ! open "$target"; then
+    if [[ -d "$work/previous.app" ]]; then
+      rm -rf "$target"
+      mv "$work/previous.app" "$target"
+    fi
+    fail 'Updated app failed to launch; restored previous version.'
+  fi
+  sleep 2
+  if ! pgrep -f "$target/Contents/MacOS/memobaton-desktop" >/dev/null 2>&1; then
+    if [[ -d "$work/previous.app" ]]; then
+      rm -rf "$target"
+      mv "$work/previous.app" "$target"
+    fi
+    fail 'Updated app exited during startup; restored previous version.'
+  fi
+fi
 if [[ -d "$work/previous.app" ]]; then rm -rf "$work/previous.app"; fi
 echo "Installed: $target"
 echo "To launch: open \"$target\""

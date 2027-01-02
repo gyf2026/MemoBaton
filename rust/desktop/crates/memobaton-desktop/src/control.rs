@@ -57,6 +57,7 @@ pub enum ControlCommand {
     FlushQueue,
     OpenWeb,
     ShowPanel,
+    InstallPreparedUpdate,
     Quit,
 }
 
@@ -74,6 +75,7 @@ pub struct ControlState {
     pub secrets: Arc<dyn SecretStore>,
     pub voice_panel: Arc<PanelVoiceManager>,
     pub remote_health: Arc<Mutex<HashMap<String, String>>>,
+    pub updater: Arc<tokio::sync::Mutex<memobaton_desktop_core::updater::DesktopUpdaterState>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -207,6 +209,9 @@ pub fn build_control_router(state: ControlState) -> Router {
         .route("/control/queue/flush", post(handle_flush))
         .route("/control/open-web", post(handle_open_web))
         .route("/control/show-panel", post(handle_show_panel))
+        .route("/control/update/status", get(handle_update_status))
+        .route("/control/update/check", post(handle_update_check))
+        .route("/control/update/install", post(handle_update_install))
         .route("/control/quit", post(handle_quit))
         .with_state(state)
 }
@@ -270,6 +275,7 @@ async fn handle_status(State(st): State<ControlState>, headers: HeaderMap) -> Re
                 None => "offline",
             };
             let voice_sampling = st.voice_panel.status();
+            let update_status = st.updater.try_lock().ok().map(|u| u.snapshot());
             Json(json!({
                 "platform": st.platform_name,
                 "headless": st.headless,
@@ -286,6 +292,7 @@ async fn handle_status(State(st): State<ControlState>, headers: HeaderMap) -> Re
                     "remotes": remotes,
                 },
                 "voice_sampling": voice_sampling,
+                "update": update_status,
             }))
             .into_response()
         }
@@ -491,6 +498,162 @@ async fn handle_show_panel(State(st): State<ControlState>, headers: HeaderMap) -
     }
     let _ = st.cmd_tx.send(ControlCommand::ShowPanel).await;
     (StatusCode::ACCEPTED, Json(json!({ "ok": true }))).into_response()
+}
+
+fn update_status_json(
+    snapshot: &memobaton_desktop_core::updater::DesktopUpdateStatus,
+    manifest: Option<&memobaton_desktop_core::updater::UpdateManifest>,
+) -> serde_json::Value {
+    let mut val = serde_json::to_value(snapshot).unwrap_or_else(|_| json!({}));
+    if let (Some(obj), Some(m)) = (val.as_object_mut(), manifest) {
+        if let Ok(mv) = serde_json::to_value(m) {
+            obj.insert("manifest".into(), mv);
+        }
+    }
+    val
+}
+
+async fn handle_update_status(State(st): State<ControlState>, headers: HeaderMap) -> Response {
+    if !authorized(&headers, &st.token) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let guard = st.updater.lock().await;
+    Json(update_status_json(&guard.snapshot(), guard.manifest.as_ref())).into_response()
+}
+
+async fn handle_update_check(State(st): State<ControlState>, headers: HeaderMap) -> Response {
+    if !authorized(&headers, &st.token) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let install_dir = memobaton_desktop_core::updater::current_install_dir();
+    let mut guard = st.updater.lock().await;
+    let current = guard.snapshot();
+    // Never overwrite an active download, deferred recording wait, or restart handoff.
+    if memobaton_desktop_core::updater::is_active_update_status(&current.status) {
+        return Json(update_status_json(&current, guard.manifest.as_ref())).into_response();
+    }
+    match memobaton_desktop_core::updater::check_for_updates(&mut guard, install_dir.as_deref()).await {
+        Ok(snapshot) => {
+            Json(update_status_json(&snapshot, guard.manifest.as_ref())).into_response()
+        }
+        Err(err) => {
+            let mut snapshot = guard.snapshot();
+            snapshot.status = "error".into();
+            snapshot.error = Some(err.clone());
+            guard.status = Some(snapshot.clone());
+            (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "ok": false, "error": err, "update": snapshot })),
+            )
+                .into_response()
+        }
+    }
+}
+
+async fn handle_update_install(State(st): State<ControlState>, headers: HeaderMap) -> Response {
+    if !authorized(&headers, &st.token) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let (manifest, target, initial_snap) = {
+        let mut guard = st.updater.lock().await;
+        let current = guard.snapshot();
+        if matches!(
+            current.status.as_str(),
+            "downloading" | "restarting" | "waiting_recording_stop"
+        ) {
+            return (StatusCode::ACCEPTED, Json(current)).into_response();
+        }
+        let Some(m) = guard.manifest.clone() else {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "ok": false, "error": "请先检查更新" })),
+            )
+                .into_response();
+        };
+        let key = memobaton_desktop_core::updater::current_desktop_target_key();
+        let Some(t) = m.targets.get(key).cloned() else {
+            return (
+                StatusCode::NOT_FOUND,
+                Json(json!({ "ok": false, "error": "当前平台没有可用安装包" })),
+            )
+                .into_response();
+        };
+        let mut downloading = current;
+        downloading.status = "downloading".into();
+        downloading.error = None;
+        downloading.waiting_recording_stop = false;
+        guard.status = Some(downloading.clone());
+        (m, t, downloading)
+    };
+
+    // Spawn download in background and return 202 immediately so callers never time out.
+    let state_bg = st.clone();
+    tokio::spawn(async move {
+        let install_dir = memobaton_desktop_core::updater::current_install_dir();
+        match memobaton_desktop_core::updater::download_prepared_update(
+            &state_bg.home,
+            install_dir.as_deref(),
+            &manifest,
+            &target,
+        )
+        .await
+        {
+            Ok((prepared, downloaded_bytes)) => {
+                // Check live recording state RIGHT AFTER download completes.
+                let recording_now = state_bg
+                    .controller
+                    .snapshot()
+                    .map(|s| s.recording.active)
+                    .unwrap_or(false);
+                let mut guard = state_bg.updater.lock().await;
+                let mut snap = guard.snapshot();
+                snap.available_version = Some(prepared.version.clone());
+                snap.available_tag = Some(prepared.tag.clone());
+                snap.size_bytes = Some(target.size_bytes);
+                snap.download_bytes = Some(downloaded_bytes);
+                snap.using_delta = prepared.using_delta;
+                snap.error = None;
+                guard.prepared = Some(prepared);
+                if recording_now {
+                    snap.waiting_recording_stop = true;
+                    snap.status = "waiting_recording_stop".into();
+                    guard.status = Some(snap);
+                    drop(guard);
+                    // Re-check once after publishing waiting state to close any stop-during-download race.
+                    let still_recording = state_bg
+                        .controller
+                        .snapshot()
+                        .map(|s| s.recording.active)
+                        .unwrap_or(false);
+                    if !still_recording {
+                        let mut guard2 = state_bg.updater.lock().await;
+                        let mut snap2 = guard2.snapshot();
+                        snap2.waiting_recording_stop = false;
+                        snap2.status = "restarting".into();
+                        guard2.status = Some(snap2);
+                        drop(guard2);
+                        let _ = state_bg.cmd_tx.send(ControlCommand::InstallPreparedUpdate).await;
+                    }
+                } else {
+                    snap.waiting_recording_stop = false;
+                    snap.status = "restarting".into();
+                    guard.status = Some(snap);
+                    drop(guard);
+                    let _ = state_bg.cmd_tx.send(ControlCommand::InstallPreparedUpdate).await;
+                }
+            }
+            Err(err) => {
+                let mut guard = state_bg.updater.lock().await;
+                let mut snap = guard.snapshot();
+                snap.status = "error".into();
+                snap.waiting_recording_stop = false;
+                snap.error = Some(err);
+                guard.status = Some(snap);
+            }
+        }
+    });
+
+    (StatusCode::ACCEPTED, Json(initial_snap)).into_response()
 }
 
 async fn handle_quit(State(st): State<ControlState>, headers: HeaderMap) -> Response {

@@ -41,7 +41,7 @@ SKIP_BUILD=0
 DRY_RUN=0
 MAKE_ZIP=0
 MOBILE_DIST="$REPO_ROOT/frontend/mobile/dist"
-VERSION="0.1.0"
+VERSION="1.0.0"
 SIGN_IDENTITY="-"
 ARCH="$(uname -m)"
 SERVER_BIN_OVERRIDE=""
@@ -165,9 +165,10 @@ mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources/web-dist"
 
 cp "$DESKTOP_BIN" "$APP_DIR/Contents/MacOS/memobaton-desktop"
 cp "$SERVER_BIN" "$APP_DIR/Contents/Resources/memobaton-server"
+cp "$SCRIPT_DIR/install-macos.sh" "$APP_DIR/Contents/Resources/install-macos.sh"
 cp "$ASSETS_DIR/AppIcon.icns" "$APP_DIR/Contents/Resources/AppIcon.icns"
 cp "$ASSETS_DIR/tray-template.png" "$APP_DIR/Contents/Resources/tray-template.png"
-chmod +x "$APP_DIR/Contents/MacOS/memobaton-desktop" "$APP_DIR/Contents/Resources/memobaton-server"
+chmod +x "$APP_DIR/Contents/MacOS/memobaton-desktop" "$APP_DIR/Contents/Resources/memobaton-server" "$APP_DIR/Contents/Resources/install-macos.sh"
 cp "$REPO_ROOT/LICENSE" "$REPO_ROOT/NOTICE" "$REPO_ROOT/THIRD_PARTY.txt" "$APP_DIR/Contents/Resources/"
 cp -R "$MOBILE_DIST" "$APP_DIR/Contents/Resources/mobile-dist"
 cp -R "$WEB_DIST/"* "$APP_DIR/Contents/Resources/web-dist/"

@@ -21,7 +21,7 @@ Start with **one hub** on a device you trust, connect two AI assistants, and run
 | Architecture, plugins & running tests | [Development Guide](DEVELOPMENT.md) |
 | HTTP, MCP, OAuth & SDK contract | [API Contract](RUST_API_CONTRACT.md) |
 | Build desktop, Android & server binaries from source | [Build Guide (Chinese)](BUILD.zh-CN.md) |
-| Platform hosts & core workspace | [Memo Core & Server](../rust/README.md) · [Desktop Companion](../rust/desktop/README.md) · [Android Host](../android/README.md) |
+| Platform hosts & core workspace | [Memo Core & Server](../rust/README.md) · [Desktop App](../rust/desktop/README.md) · [Android Host](../android/README.md) |
 | Hardware protocol (experimental) | [ESP32 Voice Capture Protocol](esp32-voice-capture-protocol.md) · [ESP32-C3](../firmware/esp32c3-xmini-xx41/README.md) · [ESP32-S3](../firmware/esp32s3-xingzhi-cube-1.54tft-wifi/README.md) |
 | Remote session snapshot behavior | [Remote Session Snapshots](remote-snapshots.md) |
 | Official product website preview | [Website README](../website/README.md) |

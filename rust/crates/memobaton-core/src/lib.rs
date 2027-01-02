@@ -28,11 +28,17 @@ pub mod store;
 mod speaker;
 pub mod transcript_polish;
 pub mod transcription_worker;
+pub mod updates;
 pub mod voice_context;
 pub mod voice_review;
 pub mod voiceprint_ffi;
 
-pub const CORE_VERSION: &str = "1.7.67";
+pub const CORE_VERSION: &str = "1.0.0";
+/// Release version injected at build time (`MEMOBATON_RELEASE_VERSION`), falling back to the Cargo package version.
+pub const RELEASE_VERSION: &str = match option_env!("MEMOBATON_RELEASE_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
 pub const DB_FILENAME: &str = "memobaton.sqlite3";
 pub const LEGACY_DB_FILENAME: &str = "memophin.sqlite3";
 

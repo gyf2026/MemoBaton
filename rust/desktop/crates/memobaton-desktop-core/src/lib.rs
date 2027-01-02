@@ -16,6 +16,7 @@ pub mod pairing;
 pub mod platform;
 pub mod queue;
 pub mod server;
+pub mod updater;
 pub mod voice;
 
 pub use audio::{

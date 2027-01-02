@@ -323,6 +323,8 @@ async fn start_local_server_and_web_host(
     web_dir: Option<PathBuf>,
     port: u16,
     web_port: u16,
+    desktop_control_url: Option<String>,
+    desktop_control_token_file: Option<PathBuf>,
 ) -> Result<String, Box<dyn std::error::Error>> {
     let server_bin = locate_server_binary(server_bin_override).ok_or(
         "memobaton-server binary not found (set --server-bin or bundle next to memobaton-desktop)",
@@ -335,6 +337,8 @@ async fn start_local_server_and_web_host(
             port,
             require_token: true,
             web_dir: web_dir.clone(),
+            desktop_control_url,
+            desktop_control_token_file,
         })
         .await?;
     tracing::info!(
@@ -855,6 +859,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let active_web_url = Arc::new(Mutex::new(initial_web_url));
                 let capture_error = Arc::new(Mutex::new(None::<String>));
 
+                let (cmd_tx, mut cmd_rx) = mpsc::channel::<ControlCommand>(32);
+                let control_bind: SocketAddr = format!("127.0.0.1:{control_port}").parse()?;
+                let control_listener = tokio::net::TcpListener::bind(control_bind).await?;
+                let control_addr = control_listener.local_addr()?;
+                let control_url = format!("http://{control_addr}");
+                let control_token = write_control_files(&home, &control_url)?;
+                let control_token_file = home.join(control::CONTROL_TOKEN_FILE);
+                let updater = Arc::new(tokio::sync::Mutex::new(
+                    memobaton_desktop_core::updater::DesktopUpdaterState::default(),
+                ));
+
                 if run_local {
                     let url = start_local_server_and_web_host(
                         &controller,
@@ -863,6 +878,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         web_dir.clone(),
                         port,
                         web_port,
+                        Some(control_url.clone()),
+                        Some(control_token_file.clone()),
                     )
                     .await?;
                     *active_web_url.lock().unwrap() = url;
@@ -913,13 +930,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
                 controller.sync_tray();
 
-                // Bind loopback-only runtime control endpoint (token stored in 0o600 file).
-                let (cmd_tx, mut cmd_rx) = mpsc::channel::<ControlCommand>(32);
-                let control_bind: SocketAddr = format!("127.0.0.1:{control_port}").parse()?;
-                let control_listener = tokio::net::TcpListener::bind(control_bind).await?;
-                let control_addr = control_listener.local_addr()?;
-                let control_url = format!("http://{control_addr}");
-                let control_token = write_control_files(&home, &control_url)?;
                 let panel_url = format!("{control_url}/panel#token={control_token}");
                 let voice_panel = Arc::new(voice::PanelVoiceManager::new());
                 let remote_health: Arc<Mutex<HashMap<String, String>>> =
@@ -937,6 +947,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     secrets: bundle.secrets.clone(),
                     voice_panel,
                     remote_health: remote_health.clone(),
+                    updater: updater.clone(),
                 });
                 let control_task = tokio::spawn(async move {
                     let _ = axum::serve(control_listener, control_router).await;
@@ -1290,6 +1301,35 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 c.recording_enabled = false;
                             });
                             flush_now.notify_one();
+                            let has_deferred = updater
+                                .lock()
+                                .await
+                                .status
+                                .as_ref()
+                                .is_some_and(|s| s.waiting_recording_stop);
+                            if has_deferred {
+                                let _ = cmd_tx.try_send(ControlCommand::InstallPreparedUpdate);
+                            }
+                        }
+                        ControlCommand::InstallPreparedUpdate => {
+                            let prepared = updater.lock().await.prepared.clone();
+                            if let Some(prep) = prepared {
+                                match memobaton_desktop_core::updater::spawn_installer_handoff(&prep) {
+                                    Ok(()) => {
+                                        tracing::info!(version = %prep.version, "installer handoff launched; exiting cleanly");
+                                        let _ = cmd_tx.try_send(ControlCommand::Quit);
+                                    }
+                                    Err(err) => {
+                                        let mut guard = updater.lock().await;
+                                        let mut st = guard.snapshot();
+                                        st.status = "error".into();
+                                        st.waiting_recording_stop = false;
+                                        st.error = Some(err.clone());
+                                        guard.status = Some(st);
+                                        tracing::warn!(error = %err, "failed to launch installer handoff");
+                                    }
+                                }
+                            }
                         }
                         ControlCommand::RecordToggle | ControlCommand::PauseResume => unreachable!(),
                         ControlCommand::ModeLocal => {
@@ -1304,6 +1344,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                     web_dir.clone(),
                                     port,
                                     web_port,
+                                    Some(control_url.clone()),
+                                    Some(control_token_file.clone()),
                                 )
                                 .await
                                 {
@@ -1998,6 +2040,9 @@ mod tests {
             secrets: Arc::new(InMemorySecretStore::default()),
             voice_panel: Arc::new(voice::PanelVoiceManager::new()),
             remote_health: Arc::new(Mutex::new(HashMap::new())),
+            updater: Arc::new(tokio::sync::Mutex::new(
+                memobaton_desktop_core::updater::DesktopUpdaterState::default(),
+            )),
         });
         tokio::spawn(async move {
             let _ = axum::serve(listener, router).await;

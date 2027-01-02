@@ -11,6 +11,9 @@ param(
     [string] $Sha256,
     [string] $ProgramsDir,
     [string] $DesktopDir,
+    [string] $ReuseRuntimeDir,
+    [int] $WaitPid = 0,
+    [switch] $Relaunch,
     [switch] $VerifyOnly
 )
 $ErrorActionPreference = 'Stop'
@@ -55,10 +58,37 @@ try {
     $Unpacked = Join-Path $Work 'unpacked'
     Expand-Archive -LiteralPath $Archive -DestinationPath $Unpacked
     $Folders = @(Get-ChildItem -Directory -LiteralPath $Unpacked)
-    if ($Folders.Count -ne 1 -or $Folders[0].Name -notmatch '^MemoBaton-windows-[A-Za-z0-9._+-]+-x64$') {
+    if ($Folders.Count -ne 1 -or $Folders[0].Name -notmatch '^(?:delta-)?MemoBaton-windows-[A-Za-z0-9._+-]+-x64$') {
         throw 'Expected a MemoBaton Windows desktop bundle.'
     }
     $Bundle = $Folders[0].FullName
+    $ReuseManifest = Join-Path $Bundle 'runtime-reuse.json'
+    if (Test-Path -LiteralPath $ReuseManifest) {
+        if ([string]::IsNullOrWhiteSpace($ReuseRuntimeDir) -or !(Test-Path -LiteralPath $ReuseRuntimeDir -PathType Container)) {
+            throw 'Delta package requires -ReuseRuntimeDir with matching runtime DLLs.'
+        }
+        $ReuseData = Get-Content -Raw -LiteralPath $ReuseManifest | ConvertFrom-Json
+        if ($ReuseData.kind -ne 'runtime-reuse' -or !$ReuseData.files) {
+            throw 'Invalid runtime-reuse.json manifest.'
+        }
+        foreach ($Prop in $ReuseData.files.PSObject.Properties) {
+            $DllName = $Prop.Name
+            $ExpectedHash = ([string]$Prop.Value).ToLowerInvariant()
+            if ($DllName -match '[\\/:]' -or $DllName -match '\.\.') {
+                throw "Unsafe DLL name in runtime-reuse.json: $DllName"
+            }
+            $SrcDll = Join-Path $ReuseRuntimeDir $DllName
+            if (!(Test-Path -LiteralPath $SrcDll -PathType Leaf)) {
+                throw "Missing reusable runtime DLL: $SrcDll"
+            }
+            $ActualHash = (Get-FileHash -LiteralPath $SrcDll -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($ActualHash -ne $ExpectedHash) {
+                throw "Runtime DLL hash mismatch for $DllName."
+            }
+            Copy-Item -Force -LiteralPath $SrcDll -Destination (Join-Path $Bundle $DllName)
+        }
+        Remove-Item -Force -LiteralPath $ReuseManifest
+    }
     foreach ($Name in 'memobaton-desktop.exe','memobaton-server.exe','memobaton.ico',
         'web-dist/index.html','mobile-dist/index.html','sherpa-onnx-c-api.dll','onnxruntime.dll',
         'onnxruntime_providers_shared.dll','msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') {
@@ -82,6 +112,12 @@ try {
             (Get-Content -LiteralPath (Join-Path $Target $Marker) -Raw).Trim() -ne 'org.memobaton.desktop') {
             throw "Refusing to replace an unmanaged folder: $Target"
         }
+        if ($WaitPid -gt 0) {
+            for ($i = 0; $i -lt 60; $i++) {
+                if (!(Get-Process -Id $WaitPid -ErrorAction SilentlyContinue)) { break }
+                Start-Sleep -Milliseconds 500
+            }
+        }
         if (Get-Process -Name memobaton-desktop,memobaton-server -ErrorAction SilentlyContinue |
             Where-Object { $_.Path -and [IO.Path]::GetDirectoryName($_.Path) -eq $Target }) {
             throw 'Quit MemoBaton before updating.'
@@ -103,6 +139,13 @@ try {
         [IO.File]::Replace($NewLink, $Link, $BackupLink)
     }
     else { [IO.File]::Move($NewLink, $Link) }
+    if ($Relaunch) {
+        $Proc = Start-Process -FilePath $Exe -WorkingDirectory $Target -PassThru
+        Start-Sleep -Seconds 2
+        if ($Proc.HasExited -and $Proc.ExitCode -ne 0) {
+            throw "Updated app exited during startup (code $($Proc.ExitCode)); restoring previous version."
+        }
+    }
     $Committed = $true
     if ($BackupLink) { [IO.File]::Delete($BackupLink) }
     Write-Output "Installed: $Exe"
@@ -111,6 +154,10 @@ try {
     if (!$Committed) {
         if ($Activated) { [IO.Directory]::Move($Target, $Bundle) }
         if ([IO.Directory]::Exists($Previous)) { [IO.Directory]::Move($Previous, $Target) }
+        if ($BackupLink -and [IO.File]::Exists($BackupLink)) {
+            [IO.File]::Replace($BackupLink, $Link, $null)
+            $BackupLink = $null
+        }
     }
     if ($NewLink -and [IO.File]::Exists($NewLink)) { [IO.File]::Delete($NewLink) }
     Remove-Item -LiteralPath $Work -Recurse -Force

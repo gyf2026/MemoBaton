@@ -19,6 +19,8 @@ jobs:
     outputs:
       tag: ${{ steps.meta.outputs.tag }}
       version: ${{ steps.meta.outputs.version }}
+      version_code: ${{ steps.meta.outputs.version_code }}
+      web_build: ${{ steps.meta.outputs.web_build }}
       sha: ${{ steps.meta.outputs.sha }}
       publish: ${{ steps.meta.outputs.publish }}
     steps:
@@ -30,6 +32,8 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           INPUT_TAG: ${{ inputs.tag }}
           REF_NAME: ${{ github.ref_name }}
+          HAS_SIGNING_KEY: ${{ secrets.MEMOBATON_UPDATE_SIGNING_KEY_PEM != '' }}
+          HAS_PUBLIC_KEY: ${{ secrets.MEMOBATON_UPDATE_PUBLIC_KEY != '' }}
         run: |
           if [[ "$EVENT_NAME" == "push" ]]; then
             tag="$REF_NAME"
@@ -42,6 +46,10 @@ jobs:
             publish=false
           fi
           if [[ "$publish" == "true" ]]; then
+            if [[ "$HAS_SIGNING_KEY" != "true" || "$HAS_PUBLIC_KEY" != "true" ]]; then
+              echo "::error::Formal release publishing requires both MEMOBATON_UPDATE_SIGNING_KEY_PEM and MEMOBATON_UPDATE_PUBLIC_KEY secrets."
+              exit 1
+            fi
             git check-ref-format "refs/tags/$tag"
             [[ "$tag" == v* ]]
             sha="$(git rev-parse --verify "refs/tags/$tag^{commit}")"
@@ -49,8 +57,16 @@ jobs:
             sha="$GITHUB_SHA"
           fi
           version="${tag#v}"
+          base_ver="${version%%-*}"
+          IFS='.' read -r maj min pat <<<"$base_ver"
+          maj="${maj:-0}"; min="${min:-0}"; pat="${pat:-0}"
+          version_code=$(( maj * 10000 + min * 100 + pat ))
+          if (( version_code < 2 )); then version_code=2; fi
+          web_build="${version}-${sha:0:8}"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
+          echo "web_build=$web_build" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
 
@@ -65,6 +81,10 @@ jobs:
         with:
           node-version: "24"
       - name: Build official web and mobile frontends
+        env:
+          MEMOBATON_RELEASE_VERSION: ${{ needs.release-meta.outputs.version }}
+          MEMOBATON_WEB_BUILD: ${{ needs.release-meta.outputs.web_build }}
+          MEMOBATON_MOBILE_BUILD: ${{ needs.release-meta.outputs.web_build }}
         run: |
           npm --prefix frontend/web ci
           npm --prefix frontend/web run typecheck
@@ -74,6 +94,15 @@ jobs:
           npm --prefix frontend/mobile run typecheck
           npm --prefix frontend/mobile test
           npm --prefix frontend/mobile run build
+          mkdir -p dist-web
+          (cd frontend/web/dist && zip -qr "$GITHUB_WORKSPACE/dist-web/memobaton-web-${MEMOBATON_WEB_BUILD}.zip" .)
+          (cd frontend/mobile/dist && zip -qr "$GITHUB_WORKSPACE/dist-web/memobaton-mobile-${MEMOBATON_MOBILE_BUILD}.zip" .)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-asset-web-bundles
+          path: dist-web/*
+          if-no-files-found: error
+          compression-level: 0
       - uses: actions/upload-artifact@v4
         with:
           name: frontend-web-dist
@@ -115,6 +144,9 @@ jobs:
           path: ${{ runner.temp }}/mobile-dist
       - name: Build memobaton-server (release)
         working-directory: rust
+        env:
+          MEMOBATON_RELEASE_VERSION: ${{ needs.release-meta.outputs.version }}
+          MEMOBATON_UPDATE_PUBLIC_KEY: ${{ secrets.MEMOBATON_UPDATE_PUBLIC_KEY }}
         run: cargo build --release --locked --bin memobaton-server
       - name: Stage raw server binary for desktop packaging
         shell: bash
@@ -222,6 +254,9 @@ jobs:
           path: ${{ runner.temp }}/server-bin
       - name: Build memobaton-desktop (release)
         working-directory: rust/desktop
+        env:
+          MEMOBATON_RELEASE_VERSION: ${{ needs.release-meta.outputs.version }}
+          MEMOBATON_UPDATE_PUBLIC_KEY: ${{ secrets.MEMOBATON_UPDATE_PUBLIC_KEY }}
         run: cargo build --release --locked --bin memobaton-desktop
       - name: Package macOS desktop bundle
         if: runner.os == 'macOS'
@@ -266,6 +301,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           ./rust/desktop/scripts/package-windows.ps1 `
             -SkipBuild `
+            -EmitDelta `
             -Arch $env:ARCH `
             -Version $env:VERSION `
             -ServerBin (Join-Path $env:RUNNER_TEMP "server-bin\memobaton-server.exe") `
@@ -274,6 +310,9 @@ jobs:
             -OutDir dist-desktop
           New-Item -ItemType Directory -Force -Path "dist-release" | Out-Null
           Copy-Item -Force "dist-desktop\MemoBaton-windows-$env:VERSION-$env:ARCH.zip" "dist-release\"
+          if (Test-Path "dist-desktop\delta-MemoBaton-windows-$env:VERSION-$env:ARCH.zip") {
+            Copy-Item -Force "dist-desktop\delta-MemoBaton-windows-$env:VERSION-$env:ARCH.zip*" "dist-release\"
+          }
           $zip = Get-Item "dist-release\MemoBaton-windows-$env:VERSION-$env:ARCH.zip"
           $digest = (Get-FileHash -LiteralPath $zip.FullName -Algorithm SHA256).Hash
           $programs = Join-Path $env:RUNNER_TEMP 'Test Programs'
@@ -311,9 +350,14 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
       - name: Install Android NDK 27.2.12479018
-        run: sdkmanager "ndk;27.2.12479018" "platforms;android-36" "build-tools;36.0.0"
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$SDKM" ]]; then
+            SDKM="$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | sort -V | tail -n 1)"
+          fi
+          yes | "$SDKM" --licenses >/dev/null 2>&1 || true
+          "$SDKM" "ndk;27.2.12479018" "platforms;android-36" "build-tools;36.0.0"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
@@ -331,12 +375,18 @@ jobs:
       - name: Build pureRust release APK
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.2.12479018
+          MEMOBATON_RELEASE_VERSION: ${{ needs.release-meta.outputs.version }}
+          MEMOBATON_UPDATE_PUBLIC_KEY: ${{ secrets.MEMOBATON_UPDATE_PUBLIC_KEY }}
+          ORG_GRADLE_PROJECT_memobatonVersionName: ${{ needs.release-meta.outputs.version }}
+          ORG_GRADLE_PROJECT_memobatonVersionCode: ${{ needs.release-meta.outputs.version_code }}
+          ORG_GRADLE_PROJECT_memobatonUpdatePublicKey: ${{ secrets.MEMOBATON_UPDATE_PUBLIC_KEY }}
         run: bash android/scripts/build_android_apk.sh --flavor rustOnly --build-type release --skip-frontend
       - name: Check APK contents and native build paths
         run: python3 android/scripts/check_package.py android/app/build/outputs/memobaton-rustOnly-release.apk
-      - name: Optionally sign release APK when signing secrets are configured
+      - name: Sign release APK (required when publishing)
         id: sign
         env:
+          PUBLISH: ${{ needs.release-meta.outputs.publish }}
           VERSION: ${{ needs.release-meta.outputs.version }}
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -365,6 +415,10 @@ jobs:
             echo "signed=true" >> "$GITHUB_OUTPUT"
             echo "Uploaded signed release APK: $OUT_APK"
           else
+            if [[ "$PUBLISH" == "true" ]]; then
+              echo "::error::Android signing secrets (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) are required when publishing a release."
+              exit 1
+            fi
             OUT_APK="dist-release/memobaton-android-${VERSION}-rustOnly-arm64-v8a-unsigned.apk"
             cp "$SRC_APK" "$OUT_APK"
             echo "signed=false" >> "$GITHUB_OUTPUT"
@@ -383,14 +437,43 @@ jobs:
   publish:
     permissions:
       contents: write
-    needs: [release-meta, rust-server, rust-desktop, android-pure-rust]
+    needs: [release-meta, frontend-assets, rust-server, rust-desktop, android-pure-rust]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-meta.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
       - uses: actions/download-artifact@v4
         with:
           pattern: release-asset-*
           path: dist-assets
           merge-multiple: true
+      - name: Generate update-manifest.json
+        env:
+          PUBLISH: ${{ needs.release-meta.outputs.publish }}
+          TAG: ${{ needs.release-meta.outputs.tag }}
+          VERSION: ${{ needs.release-meta.outputs.version }}
+          VERSION_CODE: ${{ needs.release-meta.outputs.version_code }}
+          WEB_BUILD: ${{ needs.release-meta.outputs.web_build }}
+          MEMOBATON_UPDATE_SIGNING_KEY_PEM: ${{ secrets.MEMOBATON_UPDATE_SIGNING_KEY_PEM }}
+          MEMOBATON_UPDATE_PUBLIC_KEY: ${{ secrets.MEMOBATON_UPDATE_PUBLIC_KEY }}
+        run: |
+          extra=()
+          if [[ "$PUBLISH" == "true" ]]; then
+            extra+=(--require-signature --expected-public-key "$MEMOBATON_UPDATE_PUBLIC_KEY")
+          fi
+          node rust/scripts/pack-update-manifest.mjs \
+            --dir dist-assets \
+            --tag "$TAG" \
+            --version "$VERSION" \
+            --web-build "$WEB_BUILD" \
+            --mobile-build "$WEB_BUILD" \
+            --android-version-code "$VERSION_CODE" \
+            "${extra[@]}" \
+            --out dist-assets/update-manifest.json
       - name: Generate SHA256SUMS.txt
         working-directory: dist-assets
         run: |

@@ -2,9 +2,10 @@
 
 See [recording behavior](docs/RECORDING.md) ([中文](docs/RECORDING.zh-CN.md)), [API](docs/RUST_API_CONTRACT.md) and [build steps](docs/BUILD.zh-CN.md).
 
-## Unreleased / 尚未发布
+## v1.0.0
 
-- **Desktop Companion (macOS / Windows)**: Added foreground GUI companion panel (`panel.html`) with system tray residency, live remote hub reachability probing (`online` / `offline` / `unauthorized`), and in-panel one-time pairing link entry.
+- **One-Click Release Updates (`1.0.0`)**: Added Ed25519-signed `update-manifest.json` verification, independent desktop/mobile web bundle updates with zero-restart rollback, macOS/Windows desktop one-click upgrades (including Windows `runtime-reuse` delta packages), Android signed APK in-app cover installs, and recording-safe deferred installation.
+- **Desktop App (macOS / Windows)**: Added foreground GUI panel (`panel.html`) with system tray residency, live remote hub reachability probing (`online` / `offline` / `unauthorized`), and in-panel one-time pairing link entry.
 - **Auth & Automatic MCP Policy Delivery**: Unified 4-category permissions (`project` / `commitments` / `activity` / `profile`), automatic policy & sync-guidance delivery on MCP `initialize` and stateless calls, optional `known_policy_version` on `ack_sync_status`, and concise redaction-first reporting guidance.
 - **Projects & Conversations**: Non-LLM project auto-matching/registration via `repo`, `workspace_path`, and `project_name`; `session_title` persisted on `agent_materials`; expandable project/non-project groups; permanent owner-only Agent session deletion with long-press multi-select.
 - **Voice, People & Timeline**: Unified voiceprint & people editing with fuzzy matching, people context fed into smart organization, matched person tags (including self `我` / `Me`) on Voice, Timeline, Today, and detail titles, cross-month continuous timeline without race truncation, mobile bottom clearance, and multi-device voice icon fix.

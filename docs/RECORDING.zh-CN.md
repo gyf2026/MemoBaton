@@ -11,7 +11,7 @@
 | 设备 | 能力 | 说明文档 |
 |---|---|---|
 | **Android 应用** | 后台持续录音、最长 12 小时滚动离线队列、自动补传与独立声纹录入 | [android/README.md](../android/README.md) |
-| **macOS & Windows 桌面伴侣** | 托盘日常录音（CoreAudio / WASAPI）、持久化离线队列与 3–25 秒声纹录入 | [rust/desktop/README.md](../rust/desktop/README.md) |
+| **macOS & Windows 桌面应用** | 托盘日常录音（CoreAudio / WASAPI）、持久化离线队列与 3–25 秒声纹录入 | [rust/desktop/README.md](../rust/desktop/README.md) |
 | **ESP32 硬件固件（实验性）** | DIY 随身录音设备参考源码与声纹采集协议 | 见[下方说明](#esp32-硬件固件实验性) |
 
 ## 四阶段处理流程

@@ -579,6 +579,8 @@ async fn end_to_end_real_memobaton_server_pair_local_upload_and_idempotent_repla
             port,
             require_token: true,
             web_dir: None,
+            desktop_control_url: None,
+            desktop_control_token_file: None,
         })
         .await
         .unwrap();
@@ -706,6 +708,8 @@ async fn end_to_end_live_memobaton_server_remote_pairing_preview_claim_and_uploa
             port,
             require_token: true,
             web_dir: None,
+            desktop_control_url: None,
+            desktop_control_token_file: None,
         })
         .await
         .unwrap();
@@ -1054,6 +1058,8 @@ http.server.HTTPServer(("127.0.0.1", {port}), H).serve_forever()
             port,
             require_token: false,
             web_dir: None,
+            desktop_control_url: None,
+            desktop_control_token_file: None,
         })
         .await
         .unwrap();

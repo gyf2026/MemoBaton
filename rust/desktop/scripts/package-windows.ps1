@@ -16,13 +16,14 @@
 #>
 param(
   [string]$OutDir = "",
-  [string]$Version = "0.1.0",
+  [string]$Version = "1.0.0",
   [string]$Arch = "x64",
   [string]$ServerBin = "",
   [string]$DesktopBin = "",
   [string]$WebDist = "",
   [string]$MobileDist = "",
   [string]$RuntimeDir = "",
+  [switch]$EmitDelta,
   [switch]$SkipBuild,
   [switch]$DryRun
 )
@@ -190,6 +191,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $BundleDir "web-dist") | Ou
 Copy-Item -Force $DesktopBin (Join-Path $BundleDir "memobaton-desktop.exe")
 Copy-Item -Force $ServerBin (Join-Path $BundleDir "memobaton-server.exe")
 Copy-Item -Force $IconPath (Join-Path $BundleDir "memobaton.ico")
+Copy-Item -Force (Join-Path $ScriptDir "install-windows.ps1") (Join-Path $BundleDir "install-windows.ps1")
 Copy-Item -Recurse -Force (Join-Path $WebDist "*") (Join-Path $BundleDir "web-dist")
 
 Copy-Item -Recurse -Force -LiteralPath $MobileDist -Destination (Join-Path $BundleDir "mobile-dist")
@@ -221,3 +223,27 @@ Set-Content -Path "$ZipPath.sha256" -Value "$ZipHash  $(Split-Path -Leaf $ZipPat
 
 Write-Host "Packaged Windows bundle: $ZipPath ($($ZipInfo.Length) bytes)"
 Write-Host "ZIP SHA-256: $ZipHash"
+
+if ($EmitDelta) {
+  $DeltaName = "delta-$BundleName"
+  $DeltaDir = Join-Path $OutDir $DeltaName
+  $DeltaZip = "$DeltaDir.zip"
+  if (Test-Path $DeltaDir) { Remove-Item -Recurse -Force $DeltaDir }
+  Copy-Item -Recurse -Force -LiteralPath $BundleDir -Destination $DeltaDir
+  $RuntimeReuseHashes = @{}
+  foreach ($Dll in $RuntimeFiles) {
+    $DllPath = Join-Path $DeltaDir $Dll
+    if (Test-Path $DllPath) {
+      $RuntimeReuseHashes[$Dll] = (Get-FileHash -Algorithm SHA256 $DllPath).Hash.ToLowerInvariant()
+      Remove-Item -Force $DllPath
+    }
+  }
+  $ReuseMeta = @{ kind = "runtime-reuse"; files = $RuntimeReuseHashes } | ConvertTo-Json -Depth 4
+  Set-Content -Path (Join-Path $DeltaDir "runtime-reuse.json") -Value $ReuseMeta -Encoding UTF8
+  if (Test-Path $DeltaZip) { Remove-Item -Force $DeltaZip }
+  Compress-Archive -Path $DeltaDir -DestinationPath $DeltaZip -Force
+  $DeltaMeta = @{ kind = "runtime-reuse"; runtime_hashes = $RuntimeReuseHashes } | ConvertTo-Json -Depth 4
+  Set-Content -Path "$DeltaZip.delta-meta.json" -Value $DeltaMeta -Encoding UTF8
+  $DeltaSize = (Get-Item $DeltaZip).Length
+  Write-Host "Packaged Windows runtime-reuse delta: $DeltaZip ($DeltaSize bytes vs full $($ZipInfo.Length) bytes)"
+}

@@ -703,4 +703,3 @@ function Versions({ s, core, go }: { s: Session; core?: string; go: (name: strin
     </section>
   );
 }
-declare const __WEB_VERSION__: string;

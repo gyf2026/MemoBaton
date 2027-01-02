@@ -16,6 +16,7 @@ mod resource_packs;
 mod rules_admin;
 mod todos;
 mod tokens;
+pub(crate) mod updates;
 mod voice_context;
 mod voiceprint;
 mod web;
@@ -211,6 +212,9 @@ pub fn build_router_with_mobile(state: Arc<AppState>, mobile_dir: Option<std::pa
         .route("/api/admin/backups", get(backups_sync::get_admin_backups))
         .route("/api/admin/backups/create", post(backups_sync::post_admin_backups_create))
         .route("/api/admin/backups/verify", post(backups_sync::post_admin_backups_verify))
+        .route("/api/admin/updates/status", get(updates::get_admin_updates_status))
+        .route("/api/admin/updates/check", post(updates::post_admin_updates_check))
+        .route("/api/admin/updates/install", post(updates::post_admin_updates_install))
         .route("/api/projects", get(projects::get_projects).post(projects::post_projects))
         .route("/api/projects/resolve", post(projects::post_projects_resolve))
         .route("/api/projects/merge", post(projects::post_projects_merge))
@@ -565,6 +569,10 @@ fn build_runtime_json(state: &AppState, policy: &ReadPolicy) -> Value {
         "instance_id": state.instance_id,
         "version": state.version,
         "core_version": state.version,
+        "release_version": memobaton_core::RELEASE_VERSION,
+        "web_build": updates::current_web_build(state, "web"),
+        "mobile_build": updates::current_web_build(state, "mobile"),
+        "update_capabilities": updates::update_capabilities_json(state),
         "schema_version": schema_version,
         "read_only_db": state.store.read_only,
         "loopback_url": format!("http://127.0.0.1:{}", state.port),
@@ -611,6 +619,11 @@ pub(crate) fn build_status_json(state: &AppState, policy: &ReadPolicy) -> Value 
     let now = Utc::now();
     json!({
         "version": state.version,
+        "core_version": state.version,
+        "release_version": memobaton_core::RELEASE_VERSION,
+        "web_build": updates::current_web_build(state, "web"),
+        "mobile_build": updates::current_web_build(state, "mobile"),
+        "update_capabilities": updates::update_capabilities_json(state),
         "runtime": "rust",
         "hub_name": hub_name(state),
         "instance_id": state.instance_id,
@@ -745,6 +758,11 @@ pub(crate) fn settings_snapshot(state: &AppState) -> Value {
     let dyn_host = state.dynamic_host_capabilities();
     json!({
         "version": state.version,
+        "core_version": state.version,
+        "release_version": memobaton_core::RELEASE_VERSION,
+        "web_build": updates::current_web_build(state, "web"),
+        "mobile_build": updates::current_web_build(state, "mobile"),
+        "update_capabilities": updates::update_capabilities_json(state),
         "runtime": "rust",
         "settings_version": 1,
         "low_power": report.low_power,

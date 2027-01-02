@@ -87,6 +87,15 @@ enum Commands {
         #[command(subcommand)]
         action: TokenCommands,
     },
+    /// Verify an Ed25519-signed `update-manifest.json` file and print the verified manifest JSON.
+    VerifyUpdateManifest {
+        #[arg(long)]
+        file: PathBuf,
+        #[arg(long)]
+        public_key: Option<String>,
+        #[arg(long, default_value_t = false)]
+        json: bool,
+    },
 }
 
 #[derive(Debug, Subcommand)]
@@ -202,6 +211,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         require_token,
         read_only_db: cli.read_only_db,
         web_dir: web_dir.clone(),
+        mobile_dir: mobile_dir.clone(),
         advertised_urls,
         external_access,
         organize_settle_secs,
@@ -313,6 +323,36 @@ fn run_cli_command(data_dir: &PathBuf, cmd: Commands) -> Result<(), Box<dyn std:
                 store.pair_local(existing_console.as_deref(), existing_recording.as_deref())?;
             println!("{}", serde_json::to_string(&res)?);
             Ok(())
+        }
+        Commands::VerifyUpdateManifest {
+            file,
+            public_key,
+            json: as_json,
+        } => {
+            let raw = std::fs::read(&file)?;
+            let pk = public_key
+                .filter(|s| !s.trim().is_empty())
+                .or_else(memobaton_core::updates::effective_public_key)
+                .ok_or("Missing Ed25519 update public key (--public-key or MEMOBATON_UPDATE_PUBLIC_KEY)")?;
+            match memobaton_core::updates::verify_envelope_bytes(&raw, &pk) {
+                Ok(manifest) => {
+                    if as_json {
+                        println!("{}", serde_json::to_string(&manifest)?);
+                    } else {
+                        println!(
+                            "Verified {} ({}) with {} targets",
+                            manifest.release_version,
+                            manifest.tag,
+                            manifest.targets.len()
+                        );
+                    }
+                    Ok(())
+                }
+                Err(err) => {
+                    eprintln!("Verification failed: {err}");
+                    std::process::exit(1);
+                }
+            }
         }
         Commands::Token { action } => match action {
             TokenCommands::Create {

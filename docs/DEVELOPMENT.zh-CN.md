@@ -17,7 +17,7 @@ flowchart TB
 | 目录 | 职责 |
 |---|---|
 | `rust/` | 主 Cargo 工作区：`memobaton-core` 与 `memobaton-server`（[README](../rust/README.md)） |
-| `rust/desktop/` | 独立 Cargo 工作区：macOS 与 Windows 桌面伴侣（[README](../rust/desktop/README.md)） |
+| `rust/desktop/` | 独立 Cargo 工作区：macOS 与 Windows 桌面应用（[README](../rust/desktop/README.md)） |
 | `frontend/shared/` | 共享 TypeScript SDK（`@memobaton/shared`）、适配层与公共 UI |
 | `frontend/web/` | 正式桌面 Web 控制台（[README](../frontend/web/README.md)） |
 | `frontend/mobile/` | 正式移动 Web 界面（浏览器与 Android WebView 共用） |
@@ -59,7 +59,7 @@ macOS 上可另跑 `python3 scripts/verify_install_recovery.py --bin target/debu
 
 ## 发布工作流
 
-- [release.yml](../.github/workflows/release.yml)：自动构建多平台服务端包（Linux x86_64、macOS arm64/x64、Windows x64）、桌面伴侣（macOS arm64/x64、Windows x64）与 Android ARM64 APK。手动留空 `tag` 仅构建不发布；推送 `v*` 标签或填写标签会发布带 `SHA256SUMS.txt` 的 GitHub Release。
+- [release.yml](../.github/workflows/release.yml)：自动构建多平台服务端包（Linux x86_64、macOS arm64/x64、Windows x64）、桌面应用（macOS arm64/x64、Windows x64）与 Android ARM64 APK。手动留空 `tag` 仅构建不发布；推送 `v*` 标签或填写标签会发布带 `SHA256SUMS.txt` 的 GitHub Release。
 - [web-package.yml](../.github/workflows/web-package.yml)：构建带版本的桌面网页资源包。
 - [website.yml](../.github/workflows/website.yml)：构建并校验文档与官网；推送到 GitHub Pages 需在 `main` 分支手动勾选发布。
 

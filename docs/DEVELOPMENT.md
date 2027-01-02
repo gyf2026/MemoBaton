@@ -59,7 +59,7 @@ On macOS, also run `python3 scripts/verify_install_recovery.py --bin target/debu
 
 ## Release workflows
 
-- [release.yml](../.github/workflows/release.yml): Builds server archives (Linux x86_64, macOS arm64/x64, Windows x64), desktop companions (macOS arm64/x64, Windows x64), and the Android ARM64 APK. Leaving the manual `tag` input empty runs a dry build without publishing; pushing a `v*` tag or specifying a tag publishes a GitHub Release with `SHA256SUMS.txt`.
+- [release.yml](../.github/workflows/release.yml): Builds server archives (Linux x86_64, macOS arm64/x64, Windows x64), desktop apps (macOS arm64/x64, Windows x64), and the Android ARM64 APK. Leaving the manual `tag` input empty runs a dry build without publishing; pushing a `v*` tag or specifying a tag publishes a GitHub Release with `SHA256SUMS.txt`.
 - [web-package.yml](../.github/workflows/web-package.yml): Builds versioned desktop Web assets.
 - [website.yml](../.github/workflows/website.yml): Builds and checks docs and the static website; publishing to GitHub Pages requires a manual dispatch on `main`.
 

@@ -83,6 +83,7 @@ pub struct ServerConfig {
     pub require_token: bool,
     pub read_only_db: bool,
     pub web_dir: Option<std::path::PathBuf>,
+    pub mobile_dir: Option<std::path::PathBuf>,
     pub advertised_urls: Vec<String>,
     pub external_access: bool,
     pub organize_settle_secs: u64,
@@ -98,6 +99,7 @@ impl Default for ServerConfig {
             require_token: false,
             read_only_db: false,
             web_dir: None,
+            mobile_dir: None,
             advertised_urls: Vec::new(),
             external_access: false,
             organize_settle_secs: DEFAULT_ORGANIZE_SETTLE_SECS,
@@ -108,6 +110,7 @@ impl Default for ServerConfig {
 
 pub struct AppState {
     rule_updates: rule_updates::Updates,
+    pub update_state: tokio::sync::Mutex<api::updates::ServerUpdateState>,
     activity: activity::Observations,
     policy_sessions: policy::Sessions,
     oauth: std::sync::Mutex<oauth::Grants>,
@@ -127,7 +130,11 @@ pub struct AppState {
     pub host_bind: String,
     pub port: u16,
     pub version: String,
+    pub data_dir: std::path::PathBuf,
     pub web_dir: Option<std::path::PathBuf>,
+    pub mobile_dir: Option<std::path::PathBuf>,
+    pub desktop_control_url: Option<String>,
+    pub desktop_control_token_file: Option<std::path::PathBuf>,
 }
 
 impl AppState {
@@ -170,8 +177,16 @@ impl AppState {
         plugins.reconcile_workers();
         let host = build_host_capabilities_with_asr(sherpa_available);
 
+        let desktop_control_url = std::env::var("MEMOBATON_DESKTOP_CONTROL_URL")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| s.starts_with("http://127.0.0.1:"));
+        let desktop_control_token_file = std::env::var_os("MEMOBATON_DESKTOP_CONTROL_TOKEN_FILE")
+            .filter(|s| !s.is_empty())
+            .map(std::path::PathBuf::from);
         let state = Arc::new(Self {
             rule_updates: Default::default(),
+            update_state: tokio::sync::Mutex::new(api::updates::ServerUpdateState::new()),
             activity: Default::default(),
             policy_sessions: Default::default(),
             oauth: Default::default(),
@@ -191,7 +206,11 @@ impl AppState {
             host_bind: config.host.clone(),
             port: config.port,
             version,
+            data_dir: config.data_dir.clone(),
             web_dir: config.web_dir.clone(),
+            mobile_dir: config.mobile_dir.clone(),
+            desktop_control_url,
+            desktop_control_token_file,
         });
 
         // Automatically prepare the lightweight local ONNX semantic model on startup

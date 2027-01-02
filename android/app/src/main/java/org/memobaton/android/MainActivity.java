@@ -101,6 +101,7 @@ public final class MainActivity extends Activity {
     ));
 
     private SharedPreferences prefs;
+    private AppUpdater appUpdater;
     private FrameLayout root;
     private WebView web;
     private final ExecutorService io = Executors.newFixedThreadPool(8);
@@ -122,6 +123,10 @@ public final class MainActivity extends Activity {
                     syncLocalRustActiveInstanceId();
                     notifyMobileStateChanged("rust_instance_id");
                 } else if (MemoBatonHostService.PREF_RECORDING_STATE.equals(key)) {
+                    String recState = sharedPreferences.getString(MemoBatonHostService.PREF_RECORDING_STATE, "");
+                    if (ContinuousRecorder.STATE_IDLE.equals(recState) && appUpdater != null) {
+                        appUpdater.onRecordingStopped();
+                    }
                     notifyMobileStateChanged("recording_state");
                 }
             });
@@ -130,6 +135,7 @@ public final class MainActivity extends Activity {
     public void onCreate(Bundle state) {
         super.onCreate(state);
         MemoBatonHostService.clearOrphanNotifications(this);
+        appUpdater = new AppUpdater(this, () -> runOnUiThread(() -> notifyMobileStateChanged("app_update")));
         prefs = MemoBatonHostService.openPrefs(this);
         SecureTokenStore.get(this).quarantineLegacyToken(prefs);
         SecureTokenStore.get(this).quarantineLegacyToken(getSharedPreferences(MemoBatonHostService.LEGACY_PREFS, MODE_PRIVATE));
@@ -874,6 +880,7 @@ public final class MainActivity extends Activity {
         activityResumed = true;
         web.onResume();
         deliverMicrophoneResult();
+        if (appUpdater != null) appUpdater.onResumeCheckPermission();
         notifyMobileStateChanged("resume");
         RecordingRetryJob.schedule(this);
     }
@@ -1377,6 +1384,24 @@ public final class MainActivity extends Activity {
                 });
             }
             return buildStateJson();
+        }
+
+        @JavascriptInterface
+        public String getAppUpdateState() {
+            if (!isMobileOriginContext()) return "{}";
+            return appUpdater == null ? "{}" : appUpdater.getStateJson();
+        }
+
+        @JavascriptInterface
+        public void checkAppUpdate() {
+            if (!isMobileOriginContext() || appUpdater == null) return;
+            io.execute(() -> appUpdater.checkUpdate());
+        }
+
+        @JavascriptInterface
+        public void installAppUpdate() {
+            if (!isMobileOriginContext() || appUpdater == null) return;
+            io.execute(() -> appUpdater.installUpdate(MemoBatonHostService::isRecorderSessionActive));
         }
 
         @JavascriptInterface

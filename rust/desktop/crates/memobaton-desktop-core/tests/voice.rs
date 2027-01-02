@@ -165,6 +165,8 @@ async fn pending_round_trip(path: std::path::PathBuf, hardware: bool) {
             port,
             require_token: true,
             web_dir: None,
+            desktop_control_url: None,
+            desktop_control_token_file: None,
         })
         .await
         .unwrap();

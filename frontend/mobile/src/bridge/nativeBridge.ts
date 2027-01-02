@@ -127,6 +127,20 @@ export function readyTunnel(host: HostNetwork) {
   return { mode, origin: new URL(host.tailscale_url).origin };
 }
 
+export interface AppUpdateState {
+  status: string;
+  current_version: string;
+  current_version_code: number;
+  available_version?: string;
+  available_version_code?: number;
+  size_bytes?: number;
+  download_bytes?: number;
+  requires_restart?: boolean;
+  waiting_recording_stop?: boolean;
+  configured?: boolean;
+  error?: string;
+}
+
 export interface NativeBridge {
   readonly kind: "android_webview" | "browser_mock";
   readonly bridgeVersion: string;
@@ -134,6 +148,11 @@ export interface NativeBridge {
     network?(instance: string, action?: NetworkAction): HostNetwork;
     scanPairing?(): void;
     voiceSample?(action: SampleAction, targetId: string, instanceId: string): SampleState;
+    appUpdates?: {
+      getState(): AppUpdateState;
+      check(): void;
+      install(): void;
+    };
     recorder: {
       start(): Promise<NativeRecorderState>;
       pause(): Promise<NativeRecorderState>;
@@ -180,6 +199,9 @@ export interface MemoBatonAndroidObject {
   setNetwork?: (action: string, instance: string) => string;
   scanPairing?: () => void;
   voiceSample?: (action: string, targetId: string, instanceId: string) => string;
+  getAppUpdateState?: () => string;
+  checkAppUpdate?: () => void;
+  installAppUpdate?: () => void;
   startRecording?: () => string;
   pauseRecording?: () => string;
   resumeRecording?: () => string;
@@ -555,6 +577,13 @@ export class AndroidWebViewBridge implements NativeBridge {
         }
         return result;
       } : undefined,
+      appUpdates: typeof raw.getAppUpdateState === "function" && typeof raw.checkAppUpdate === "function" && typeof raw.installAppUpdate === "function"
+        ? {
+            getState: () => JSON.parse(raw.getAppUpdateState!()) as AppUpdateState,
+            check: () => raw.checkAppUpdate!(),
+            install: () => raw.installAppUpdate!(),
+          }
+        : undefined,
       recorder: {
         start: async () => {
           this.raw.startRecording?.();

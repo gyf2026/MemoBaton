@@ -1,4 +1,5 @@
 import { useRuleUpdates } from "./RuleUpdates";
+import { UpdatesPanel } from "./UpdatesPanel";
 import { ui, english } from "../../shared/src/ui.ts";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -1416,6 +1417,7 @@ export function Management({ s }: { s: Session }) {
         </button>
       </div>
       {backups.error && <p role="alert">{backups.error}</p>}
+      <UpdatesPanel s={s} />
       <ResourcesPanel s={s} />
       <details className="systemDetail">
         <summary>{ui("管理审计日志", "Admin audit log")}</summary>

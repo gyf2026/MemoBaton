@@ -33,6 +33,8 @@ pub struct LocalServerConfig {
     pub port: u16,
     pub require_token: bool,
     pub web_dir: Option<PathBuf>,
+    pub desktop_control_url: Option<String>,
+    pub desktop_control_token_file: Option<PathBuf>,
 }
 
 impl LocalServerConfig {
@@ -111,6 +113,12 @@ impl LocalServerManager {
             if let Some(web_dir) = &cfg.web_dir {
                 cmd.arg("--web-dir").arg(web_dir);
             }
+        }
+        if let Some(url) = &cfg.desktop_control_url {
+            cmd.env("MEMOBATON_DESKTOP_CONTROL_URL", url);
+        }
+        if let Some(tok_file) = &cfg.desktop_control_token_file {
+            cmd.env("MEMOBATON_DESKTOP_CONTROL_TOKEN_FILE", tok_file);
         }
         cmd.stdin(Stdio::null());
         let log_path = default_server_log_path(&cfg.data_dir);

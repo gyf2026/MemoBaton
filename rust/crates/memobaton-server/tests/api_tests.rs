@@ -819,6 +819,7 @@ async fn round3_token_crud_llm_consent_organize_ask_mcp_and_skill() {
         require_token: false,
         read_only_db: false,
         web_dir: None,
+        mobile_dir: None,
         advertised_urls: vec!["http://192.168.1.10:18793".to_string()],
         external_access: true,
         organize_settle_secs: 15,

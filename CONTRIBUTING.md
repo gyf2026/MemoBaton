@@ -7,7 +7,7 @@ Contributions in English and Chinese are welcome. See the [development guide](do
 ## Repository Layout
 
 - `rust/` — Memo Core (`memobaton-core`) and HTTP/MCP/Skill server (`memobaton-server`).
-- `rust/desktop/` — Independent Cargo workspace for the macOS and Windows desktop companion (`memobaton-desktop`).
+- `rust/desktop/` — Independent Cargo workspace for the macOS and Windows desktop app (`memobaton-desktop`).
 - `frontend/shared/` — Shared TypeScript SDK (`@memobaton/shared`) and UI components.
 - `frontend/web/` — Official Desktop Web console.
 - `frontend/mobile/` — Official Mobile Web UI (used in browsers and Android WebView).

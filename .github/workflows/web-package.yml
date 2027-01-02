@@ -9,6 +9,20 @@ on:
       - 'frontend/shared/**'
       - 'rust/crates/memobaton-core/src/lib.rs'
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Target release tag to update web assets on (e.g. v1.0.0)"
+        required: false
+        default: ""
+      target:
+        description: "Which web UI to publish independently"
+        type: choice
+        options: [both, web, mobile]
+        default: both
+      publish:
+        description: "Upload new web bundle(s) and update signed update-manifest.json on release_tag"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -96,3 +110,61 @@ jobs:
           name: memobaton-web-${{ github.sha }}
           path: dist/
           if-no-files-found: error
+
+  publish-web-update:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish == true && inputs.release_tag != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify signing secrets and build selected web bundle(s)
+        env:
+          TAG: ${{ inputs.release_tag }}
+          TARGET: ${{ inputs.target }}
+          MEMOBATON_UPDATE_SIGNING_KEY_PEM: ${{ secrets.MEMOBATON_UPDATE_SIGNING_KEY_PEM }}
+          MEMOBATON_UPDATE_PUBLIC_KEY: ${{ secrets.MEMOBATON_UPDATE_PUBLIC_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${MEMOBATON_UPDATE_SIGNING_KEY_PEM:-}" || -z "${MEMOBATON_UPDATE_PUBLIC_KEY:-}" ]]; then
+            echo "::error::MEMOBATON_UPDATE_SIGNING_KEY_PEM and MEMOBATON_UPDATE_PUBLIC_KEY are required to publish web updates."
+            exit 1
+          fi
+          HOST_VER="${TAG#v}"
+          BUILD="${HOST_VER}-${GITHUB_SHA:0:8}"
+          export MEMOBATON_RELEASE_VERSION="$HOST_VER"
+          mkdir -p dist-web
+          if [[ "$TARGET" == "both" || "$TARGET" == "web" ]]; then
+            export MEMOBATON_WEB_BUILD="$BUILD"
+            npm --prefix frontend/web ci
+            npm --prefix frontend/web run typecheck
+            npm --prefix frontend/web test
+            npm --prefix frontend/web run build
+            (cd frontend/web/dist && zip -qr "$GITHUB_WORKSPACE/dist-web/memobaton-web-${BUILD}.zip" .)
+          fi
+          if [[ "$TARGET" == "both" || "$TARGET" == "mobile" ]]; then
+            export MEMOBATON_MOBILE_BUILD="$BUILD"
+            npm --prefix frontend/mobile ci
+            npm --prefix frontend/mobile run typecheck
+            npm --prefix frontend/mobile test
+            npm --prefix frontend/mobile run build
+            (cd frontend/mobile/dist && zip -qr "$GITHUB_WORKSPACE/dist-web/memobaton-mobile-${BUILD}.zip" .)
+          fi
+          gh release download "$TAG" --pattern "update-manifest.json" --dir "$RUNNER_TEMP/base"
+          node rust/scripts/pack-update-manifest.mjs \
+            --dir dist-web \
+            --tag "$TAG" \
+            --version "$HOST_VER" \
+            --base-manifest "$RUNNER_TEMP/base/update-manifest.json" \
+            --web-build "$BUILD" \
+            --mobile-build "$BUILD" \
+            --require-signature \
+            --expected-public-key "$MEMOBATON_UPDATE_PUBLIC_KEY" \
+            --out "$RUNNER_TEMP/update-manifest.json"
+          # Upload new ZIP assets first, then replace update-manifest.json atomically.
+          gh release upload "$TAG" dist-web/*.zip --clobber
+          gh release upload "$TAG" "$RUNNER_TEMP/update-manifest.json" --clobber

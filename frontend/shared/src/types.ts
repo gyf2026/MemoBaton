@@ -618,8 +618,22 @@ export interface TokenCreateResult {
 }
 
 export interface CoreStatusResponse {
-  status?: { low_power?: boolean; version?: string; [key: string]: unknown };
+  status?: {
+    low_power?: boolean;
+    version?: string;
+    core_version?: string;
+    release_version?: string;
+    web_build?: string | null;
+    mobile_build?: string | null;
+    update_capabilities?: UpdateCapabilities;
+    [key: string]: unknown;
+  };
   version?: string;
+  core_version?: string;
+  release_version?: string;
+  web_build?: string | null;
+  mobile_build?: string | null;
+  update_capabilities?: UpdateCapabilities;
   runtime?: string;
   instance_id?: string;
   require_token?: boolean;
@@ -2147,4 +2161,61 @@ export interface OrganizeReviewResult {
   recent_focus_count?: number;
   reviewed_at?: string;
   [key: string]: unknown;
+}
+
+export interface UpdateCapabilities {
+  configured: boolean;
+  web_writable: boolean;
+  mobile_writable: boolean;
+  desktop_host_managed: boolean;
+  deployment_mode: "desktop_managed" | "android_host" | "docker" | "standalone" | string;
+}
+
+export interface UpdateTargetSummary {
+  target: "web" | "mobile" | "desktop" | string;
+  version: string;
+  host_release?: string | null;
+  build?: string | null;
+  current_build?: string | null;
+  file: string;
+  size_bytes: number;
+  download_bytes: number;
+  requires_restart: boolean;
+  can_install: boolean;
+  has_delta?: boolean;
+}
+
+export interface HostUpdateAvailable {
+  version: string;
+  tag: string;
+  can_install: boolean;
+  mode: string;
+  requires_restart: boolean;
+}
+
+export interface UpdateStatusResponse {
+  ok: boolean;
+  status: string;
+  error?: string | null;
+  release_version: string;
+  core_version: string;
+  web_build?: string | null;
+  mobile_build?: string | null;
+  checked_at?: string | null;
+  latest_version?: string | null;
+  latest_tag?: string | null;
+  available: UpdateTargetSummary[];
+  host_update_available?: HostUpdateAvailable | null;
+  capabilities: UpdateCapabilities;
+  last_installed_build?: string | null;
+  last_installed_component?: string | null;
+}
+
+export interface UpdateInstallResponse {
+  ok: boolean;
+  target: string;
+  status: string;
+  build?: string;
+  release_version?: string;
+  requires_restart: boolean;
 }

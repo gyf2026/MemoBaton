@@ -93,6 +93,8 @@ import {
   type ProjectTurnsResponse,
   type RecordingAudioResult,
   type RecordingPrepareResponse,
+  type UpdateInstallResponse,
+  type UpdateStatusResponse,
   type RecordingSegmentsResponse,
   type RecordingStatus,
   type RecordingUploadHeaders,
@@ -2405,6 +2407,18 @@ export class MemoBatonClient {
       "/api/admin/organize/review",
       {},
     );
+  }
+
+  async getUpdateStatus(signal?: AbortSignal): Promise<UpdateStatusResponse> {
+    return this.requestReadJson<UpdateStatusResponse>("/api/admin/updates/status", signal);
+  }
+
+  async checkUpdates(): Promise<UpdateStatusResponse> {
+    return this.requestWriteJson<UpdateStatusResponse>("POST", "/api/admin/updates/check", {});
+  }
+
+  async installUpdate(target: "web" | "mobile" | "desktop"): Promise<UpdateInstallResponse> {
+    return this.requestWriteJson<UpdateInstallResponse>("POST", "/api/admin/updates/install", { target });
   }
 }
 

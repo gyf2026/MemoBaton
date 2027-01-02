@@ -189,7 +189,7 @@ main().catch(e=>{console.error(e);process.exitCode=1;});
 async function checkConsent(browser) {
   const { outputFiles } = await build({
     entryPoints:["src/main.tsx"], jsx:"automatic", bundle:true, write:false, outfile:"app.js",
-    define: { "process.env.NODE_ENV": '"production"', __PORTS__:"[]", __WEB_VERSION__:'"test"' },
+    define: { "process.env.NODE_ENV": '"production"', __PORTS__:"[]", __WEB_VERSION__:'"test"', __WEB_BUILD__:'"dev"' },
     nodePaths: [require("node:path").resolve("node_modules")],
     alias: { "@memobaton/shared": require("node:path").resolve("../shared/src/index.ts") },
   });

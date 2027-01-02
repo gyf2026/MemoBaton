@@ -92,7 +92,7 @@ async fn updates_check_install_and_previous_asset_fallback() {
         ("assets/old.js", "window.__OLD__=1;"),
         (
             "web-meta.json",
-            r#"{"component":"web","release_version":"1.0.0","build":"1.0.0-b1"}"#,
+            r#"{"component":"web","release_version":"1.1.0","build":"1.1.0-b1"}"#,
         ),
     ]);
     let web_b2 = build_zip(&[
@@ -100,7 +100,7 @@ async fn updates_check_install_and_previous_asset_fallback() {
         ("assets/new.js", "window.__NEW__=2;"),
         (
             "web-meta.json",
-            r#"{"component":"web","release_version":"1.0.0","build":"1.0.0-b2"}"#,
+            r#"{"component":"web","release_version":"1.1.0","build":"1.1.0-b2"}"#,
         ),
     ]);
 
@@ -109,8 +109,8 @@ async fn updates_check_install_and_previous_asset_fallback() {
         targets.insert(
             "web".into(),
             UpdateTarget {
-                version: "1.0.0".into(),
-                host_release: Some("1.0.0".into()),
+                version: "1.1.0".into(),
+                host_release: Some("1.1.0".into()),
                 build: Some(build.into()),
                 version_code: None,
                 file: file.into(),
@@ -122,8 +122,8 @@ async fn updates_check_install_and_previous_asset_fallback() {
         );
         UpdateManifest {
             schema: 1,
-            release_version: "1.0.0".into(),
-            tag: "v1.0.0".into(),
+            release_version: "1.1.0".into(),
+            tag: "v1.1.0".into(),
             published_at: "2027-01-01T00:00:00Z".into(),
             notes: None,
             targets,
@@ -133,7 +133,7 @@ async fn updates_check_install_and_previous_asset_fallback() {
     let mock_state = MockAssets {
         manifest: Arc::new(std::sync::Mutex::new(make_signed_envelope(
             &kp,
-            &make_manifest("1.0.0-b1", "memobaton-web-1.0.0-b1.zip", &web_b1),
+            &make_manifest("1.1.0-b1", "memobaton-web-1.1.0-b1.zip", &web_b1),
         ))),
         web_b1: web_b1.clone(),
         web_b2: web_b2.clone(),
@@ -147,11 +147,11 @@ async fn updates_check_install_and_previous_asset_fallback() {
             }),
         )
         .route(
-            "/memobaton-web-1.0.0-b1.zip",
+            "/memobaton-web-1.1.0-b1.zip",
             get(|State(st): State<MockAssets>| async move { st.web_b1.clone() }),
         )
         .route(
-            "/memobaton-web-1.0.0-b2.zip",
+            "/memobaton-web-1.1.0-b2.zip",
             get(|State(st): State<MockAssets>| async move { st.web_b2.clone() }),
         )
         .with_state(mock_state.clone());
@@ -207,7 +207,7 @@ async fn updates_check_install_and_previous_asset_fallback() {
     .await;
     assert_eq!(st, StatusCode::FORBIDDEN);
 
-    // Status exposes release_version 1.0.0.
+    // Status exposes release_version 1.1.0.
     let (st, val) = run_json(
         &app,
         Request::builder()
@@ -218,7 +218,7 @@ async fn updates_check_install_and_previous_asset_fallback() {
     )
     .await;
     assert_eq!(st, StatusCode::OK);
-    assert_eq!(val["release_version"], "1.0.0");
+    assert_eq!(val["release_version"], "1.1.0");
 
     // Check discovers web b1.
     let (st, val) = run_json(
@@ -234,7 +234,7 @@ async fn updates_check_install_and_previous_asset_fallback() {
     .await;
     assert_eq!(st, StatusCode::OK);
     assert_eq!(val["available"][0]["target"], "web");
-    assert_eq!(val["available"][0]["build"], "1.0.0-b1");
+    assert_eq!(val["available"][0]["build"], "1.1.0-b1");
 
     // Install web b1.
     let (st, val) = run_json(
@@ -256,7 +256,7 @@ async fn updates_check_install_and_previous_asset_fallback() {
     // Upgrade to b2 and confirm previous hashed asset still serves.
     *mock_state.manifest.lock().unwrap() = make_signed_envelope(
         &kp,
-        &make_manifest("1.0.0-b2", "memobaton-web-1.0.0-b2.zip", &web_b2),
+        &make_manifest("1.1.0-b2", "memobaton-web-1.1.0-b2.zip", &web_b2),
     );
     let (st, _) = run_json(
         &app,
@@ -419,7 +419,7 @@ async fn desktop_managed_check_and_status_stay_consistent() {
     std::fs::write(builtin_web.join("index.html"), "<html>builtin</html>").unwrap();
     std::fs::write(
         builtin_web.join("web-meta.json"),
-        r#"{"component":"web","release_version":"1.0.0","build":"1.0.0-b1"}"#,
+        r#"{"component":"web","release_version":"1.1.0","build":"1.1.0-b1"}"#,
     )
     .unwrap();
     let token_file = root.join("control.token");
@@ -456,11 +456,11 @@ async fn desktop_managed_check_and_status_stay_consistent() {
     targets_101.insert(
         target_key.to_string(),
         UpdateTarget {
-            version: "1.0.1".into(),
+            version: "1.1.1".into(),
             host_release: None,
             build: None,
             version_code: None,
-            file: format!("memobaton-{target_key}-1.0.1.zip"),
+            file: format!("memobaton-{target_key}-1.1.1.zip"),
             sha256: "a".repeat(64),
             size_bytes: 100_000,
             requires_restart: true,
@@ -469,19 +469,19 @@ async fn desktop_managed_check_and_status_stay_consistent() {
     );
     let manifest_101 = UpdateManifest {
         schema: 1,
-        release_version: "1.0.1".into(),
-        tag: "v1.0.1".into(),
+        release_version: "1.1.1".into(),
+        tag: "v1.1.1".into(),
         published_at: "2027-01-02T00:00:00Z".into(),
         notes: None,
         targets: targets_101,
     };
 
-    // Case A: desktop reports available 1.0.1 WITH manifest.
+    // Case A: desktop reports available 1.1.1 WITH manifest.
     *mock_state.payload.lock().unwrap() = json!({
         "status": "available",
-        "current_version": "1.0.0",
-        "available_version": "1.0.1",
-        "available_tag": "v1.0.1",
+        "current_version": "1.1.0",
+        "available_version": "1.1.1",
+        "available_tag": "v1.1.1",
         "size_bytes": 100_000,
         "download_bytes": 100_000,
         "using_delta": false,
@@ -503,8 +503,8 @@ async fn desktop_managed_check_and_status_stay_consistent() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(chk["status"], "idle");
     assert_eq!(chk["available"][0]["target"], "desktop");
-    assert_eq!(chk["available"][0]["version"], "1.0.1");
-    assert_eq!(chk["latest_version"], "1.0.1");
+    assert_eq!(chk["available"][0]["version"], "1.1.1");
+    assert_eq!(chk["latest_version"], "1.1.1");
     assert!(chk["desktop_update"].get("manifest").is_none());
 
     let (st, status_val) = run_json(
@@ -519,19 +519,19 @@ async fn desktop_managed_check_and_status_stay_consistent() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(status_val["status"], "idle");
     assert_eq!(status_val["available"][0]["target"], "desktop");
-    assert_eq!(status_val["available"][0]["version"], "1.0.1");
-    assert_eq!(status_val["latest_version"], "1.0.1");
+    assert_eq!(status_val["available"][0]["version"], "1.1.1");
+    assert_eq!(status_val["latest_version"], "1.1.1");
     assert!(status_val["desktop_update"].get("manifest").is_none());
     assert_eq!(mock_state.check_hits.load(Ordering::SeqCst), 1);
     assert_eq!(mock_state.manifest_hits.load(Ordering::SeqCst), 0);
 
-    // Case B: desktop reports available 1.0.1 WITHOUT manifest (minimal host/mock).
+    // Case B: desktop reports available 1.1.1 WITHOUT manifest (minimal host/mock).
     state.update_state.lock().await.manifest = None;
     *mock_state.payload.lock().unwrap() = json!({
         "status": "available",
-        "current_version": "1.0.0",
-        "available_version": "1.0.1",
-        "available_tag": "v1.0.1",
+        "current_version": "1.1.0",
+        "available_version": "1.1.1",
+        "available_tag": "v1.1.1",
         "size_bytes": 100_000,
         "download_bytes": 10_000,
         "using_delta": true,
@@ -552,7 +552,7 @@ async fn desktop_managed_check_and_status_stay_consistent() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(chk["status"], "idle");
     assert_eq!(chk["available"][0]["target"], "desktop");
-    assert_eq!(chk["available"][0]["version"], "1.0.1");
+    assert_eq!(chk["available"][0]["version"], "1.1.1");
     assert_eq!(chk["available"][0]["download_bytes"], 10_000);
     assert_eq!(chk["available"][0]["has_delta"], true);
 
@@ -568,7 +568,7 @@ async fn desktop_managed_check_and_status_stay_consistent() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(status_val["status"], "idle");
     assert_eq!(status_val["available"][0]["target"], "desktop");
-    assert_eq!(status_val["available"][0]["version"], "1.0.1");
+    assert_eq!(status_val["available"][0]["version"], "1.1.1");
     assert_eq!(mock_state.manifest_hits.load(Ordering::SeqCst), 0);
 
     // Case C: desktop reports up_to_date WITH manifest containing newer web build.
@@ -576,11 +576,11 @@ async fn desktop_managed_check_and_status_stay_consistent() {
     targets_web.insert(
         "web".to_string(),
         UpdateTarget {
-            version: "1.0.0".into(),
-            host_release: Some("1.0.0".into()),
-            build: Some("1.0.0-b9".into()),
+            version: "1.1.0".into(),
+            host_release: Some("1.1.0".into()),
+            build: Some("1.1.0-b9".into()),
             version_code: None,
-            file: "memobaton-web-1.0.0-b9.zip".into(),
+            file: "memobaton-web-1.1.0-b9.zip".into(),
             sha256: "b".repeat(64),
             size_bytes: 50_000,
             requires_restart: false,
@@ -589,15 +589,15 @@ async fn desktop_managed_check_and_status_stay_consistent() {
     );
     let manifest_web = UpdateManifest {
         schema: 1,
-        release_version: "1.0.0".into(),
-        tag: "v1.0.0".into(),
+        release_version: "1.1.0".into(),
+        tag: "v1.1.0".into(),
         published_at: "2027-01-02T00:00:00Z".into(),
         notes: None,
         targets: targets_web,
     };
     *mock_state.payload.lock().unwrap() = json!({
         "status": "up_to_date",
-        "current_version": "1.0.0",
+        "current_version": "1.1.0",
         "using_delta": false,
         "waiting_recording_stop": false,
         "configured": true,
@@ -617,7 +617,7 @@ async fn desktop_managed_check_and_status_stay_consistent() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(chk["status"], "idle");
     assert_eq!(chk["available"][0]["target"], "web");
-    assert_eq!(chk["available"][0]["build"], "1.0.0-b9");
+    assert_eq!(chk["available"][0]["build"], "1.1.0-b9");
 
     let (st, status_val) = run_json(
         &app,
@@ -631,7 +631,7 @@ async fn desktop_managed_check_and_status_stay_consistent() {
     assert_eq!(st, StatusCode::OK);
     assert_eq!(status_val["status"], "idle");
     assert_eq!(status_val["available"][0]["target"], "web");
-    assert_eq!(status_val["available"][0]["build"], "1.0.0-b9");
+    assert_eq!(status_val["available"][0]["build"], "1.1.0-b9");
     assert_eq!(mock_state.check_hits.load(Ordering::SeqCst), 3);
     assert_eq!(mock_state.manifest_hits.load(Ordering::SeqCst), 0);
 

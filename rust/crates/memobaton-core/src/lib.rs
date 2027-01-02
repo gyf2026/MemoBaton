@@ -37,7 +37,7 @@ pub mod voice_context;
 pub mod voice_review;
 pub mod voiceprint_ffi;
 
-pub const CORE_VERSION: &str = "1.0.0";
+pub const CORE_VERSION: &str = "1.1.0";
 /// Release version injected at build time (`MEMOBATON_RELEASE_VERSION`), falling back to the Cargo package version.
 pub const RELEASE_VERSION: &str = match option_env!("MEMOBATON_RELEASE_VERSION") {
     Some(v) => v,

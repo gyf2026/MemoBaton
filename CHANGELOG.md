@@ -2,6 +2,13 @@
 
 See [recording behavior](docs/RECORDING.md) ([中文](docs/RECORDING.zh-CN.md)), [API](docs/RUST_API_CONTRACT.md) and [build steps](docs/BUILD.zh-CN.md).
 
+## v1.1.0
+
+- Join existing memory centers with a one-time invitation, sync memories and manage Agent access across centers. Standalone and remote-only use remain available.
+- Browse recordings across devices, play back audio from its source and delegate transcription to another device. Pending recordings resume when the transcription component returns.
+- Organize continuous recordings by topic and scene. New material can extend a chapter, start a chapter or do both while retaining unchanged decisions and tasks.
+- Reuse saved model credentials when editing or testing an endpoint. Organization retries malformed responses and temporary failures, with an optional backup endpoint.
+
 ## v1.0.0
 
 - **One-Click Release Updates (`1.0.0`)**: Added Ed25519-signed `update-manifest.json` verification, independent desktop/mobile web bundle updates with zero-restart rollback, macOS/Windows desktop one-click upgrades (including Windows `runtime-reuse` delta packages), Android signed APK in-app cover installs, and recording-safe deferred installation.

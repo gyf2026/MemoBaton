@@ -500,7 +500,7 @@
     <button type="button" class="action-btn primary-outline" id="openWebBtn">打开续记 MemoBaton</button>
   </div>
   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--muted);padding:0 2px;">
-    <span id="versionText">v1.0.0</span>
+    <span id="versionText">v1.1.0</span>
     <div style="display:flex;align-items:center;gap:8px;">
       <button type="button" class="queue-btn" id="checkUpdateBtn">检查更新</button>
       <button type="button" class="queue-btn hidden" id="installUpdateBtn">立即更新</button>
@@ -906,7 +906,7 @@
       inst.classList.add("hidden");
       chk.textContent = "重试";
     } else {
-      vt.textContent = "v" + (up.current_version || "1.0.0");
+      vt.textContent = "v" + (up.current_version || "1.1.0");
       inst.classList.add("hidden");
     }
   }
@@ -917,7 +917,7 @@
       const res = await api("POST", "/control/update/check", {});
       renderUpdateBar({ update: res });
     } catch (e) {
-      renderUpdateBar({ update: { current_version: "1.0.0", status: "error", error: e.message } });
+      renderUpdateBar({ update: { current_version: "1.1.0", status: "error", error: e.message } });
     } finally {
       $("checkUpdateBtn").disabled = false;
     }

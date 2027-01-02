@@ -16,7 +16,7 @@
 #>
 param(
   [string]$OutDir = "",
-  [string]$Version = "1.0.0",
+  [string]$Version = "1.1.0",
   [string]$Arch = "x64",
   [string]$ServerBin = "",
   [string]$DesktopBin = "",

@@ -92,6 +92,9 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/web/package-lock.json
       - uses: astral-sh/setup-uv@v10.4.2
+      - name: Install ZIP tools for Windows web update tests
+        if: runner.os == 'Windows'
+        run: choco install zip unzip -y --no-progress
       - name: Build official web dist for recovery verification
         run: |
           npm --prefix frontend/web ci

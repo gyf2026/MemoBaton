@@ -35,6 +35,7 @@ import {
   progressLines,
   recentRows,
   resolveAllowedSourcesDraft,
+  sameLlmEndpoint,
   savePinnedProjects,
   shortDayLabel,
   sourceLabel,
@@ -836,6 +837,38 @@ test("home status summaries, organize model readiness, and R12 calendar day grou
     groupedTodos.map((g) => g.day),
     ["2026-12-26", "2026-12-27", "unscheduled"],
   );
+});
+
+test("sameLlmEndpoint normalizes scheme/host/default port/trailing slash and rejects mismatches", () => {
+  assert.equal(
+    sameLlmEndpoint("OpenAI", "https://API.Example.com:443/v1/", "openai", "https://api.example.com/v1"),
+    true,
+  );
+  assert.equal(
+    sameLlmEndpoint("ollama", "http://127.0.0.1:11434/", "ollama", "http://127.0.0.1:11434"),
+    true,
+  );
+  assert.equal(
+    sameLlmEndpoint("openai", "http://example.com:80/v1", "openai", "http://example.com/v1"),
+    true,
+  );
+  assert.equal(
+    sameLlmEndpoint("openai", "https://example.com/v1", "deepseek", "https://example.com/v1"),
+    false,
+  );
+  assert.equal(
+    sameLlmEndpoint("openai", "https://example.com:8443/v1", "openai", "https://example.com:443/v1"),
+    false,
+  );
+  assert.equal(
+    sameLlmEndpoint("openai", "https://a.example.com/v1", "openai", "https://b.example.com/v1"),
+    false,
+  );
+  assert.equal(
+    sameLlmEndpoint("openai", "https://example.com/V1", "openai", "https://example.com/v1"),
+    false,
+  );
+  assert.equal(sameLlmEndpoint("", "https://example.com/v1", "openai", "https://example.com/v1"), false);
 });
 
 test("agent prompts use only the issued credential and the selected protocol", () => {

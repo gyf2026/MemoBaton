@@ -119,6 +119,10 @@ pub(crate) struct Previous {
 }
 
 impl Previous {
+    pub(crate) fn evidence_len(&self) -> usize {
+        self.evidence.len()
+    }
+
     pub fn context(&self) -> Value {
         let info: Value = self
             .details

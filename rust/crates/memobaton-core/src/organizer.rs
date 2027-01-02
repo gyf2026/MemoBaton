@@ -26,6 +26,13 @@ pub const MAX_SEGMENTS_PER_BATCH: usize = 1_000;
 pub const MAX_CHARS_PER_BATCH: usize = 100_000;
 pub const LOCAL_CHARS_PER_BATCH: usize = 12_000;
 const NATURAL_GAP_SECS: i64 = 15 * 60;
+/// Maximum forward silence gap (in seconds) allowed when continuing a prior chapter.
+const MAX_FORWARD_MERGE_GAP_SECS: i64 = 30 * 60;
+/// Maximum total chapter duration (in seconds) allowed for forward continuation so
+/// long continuous recordings always produce distinct chronological chapters.
+const MAX_FORWARD_MERGE_SPAN_SECS: i64 = 30 * 60;
+/// Maximum existing segments in a prior chapter eligible for forward continuation.
+const MAX_FORWARD_MERGE_SEGMENTS: usize = 80;
 const RECENT_ITEMS_LIMIT: usize = 16;
 const ALLOWED_MEMORY_KINDS: &[&str] = &["summary", "observation", "activity"];
 
@@ -903,6 +910,7 @@ impl OrganizeManager {
                     .previous_scene(&evidence[0].started_at)
                     .ok()
                     .flatten()
+                    .filter(|prev| can_continue_previous(prev, &evidence))
             } else {
                 None
             };
@@ -961,9 +969,10 @@ impl OrganizeManager {
                     summary_messages(&prompt_lines, &rule_text, grouping, &part_hint, effective_ref);
                 let previous_details = previous.as_ref().and_then(|p| p.details.as_deref());
                 if let Some(prev) = &previous {
-                    messages[1]
-                        .content
-                        .push_str(&format!("\n\n前情章节（跨设备最近，可能需续接）：\n{}", prev.context()));
+                    messages[1].content.push_str(&format!(
+                        "\n\n前情章节（仅当本批开头明显延续同一未完对话/事件或跨设备同一时段补录时才用 merge/split；切换到新活动或新话题时务必用 continuation=\"none\" 新建章节。使用 merge/split 时，merged.summary 会覆盖前情摘要，必须完整融合前情摘要中的关键事件与结论，不可只写本批新内容）：\n{}",
+                        prev.context()
+                    ));
                 }
 
                 match provider.chat(&messages, Some(4096), Some(0.2)).await {
@@ -1246,6 +1255,29 @@ fn is_natural_gap(prev: &SegmentItem, next: &SegmentItem) -> bool {
     (b - a).num_seconds() > NATURAL_GAP_SECS
 }
 
+fn can_continue_previous(
+    prev: &crate::store::voice_scenes::Previous,
+    evidence: &[SegmentItem],
+) -> bool {
+    let (Some(p_from), Some(p_to), Some(b_from), Some(b_to)) = (
+        parse_ts(&prev.from),
+        parse_ts(&prev.to),
+        evidence.first().and_then(|s| parse_ts(&s.started_at)),
+        evidence.iter().filter_map(|s| parse_ts(&s.ended_at)).max(),
+    ) else {
+        return true;
+    };
+    // Overlapping or out-of-order late multi-device backfill into an existing chapter's window.
+    if b_from <= p_to {
+        return true;
+    }
+    let gap_secs = (b_from - p_to).num_seconds();
+    let merged_span_secs = (b_to - p_from).num_seconds();
+    gap_secs <= MAX_FORWARD_MERGE_GAP_SECS
+        && merged_span_secs <= MAX_FORWARD_MERGE_SPAN_SECS
+        && prev.evidence_len() < MAX_FORWARD_MERGE_SEGMENTS
+}
+
 /// Losslessly splits a single oversized segment text into UTF-8-safe chunks each
 /// at most `max_chars` Unicode scalar values, preferring newline or sentence boundaries.
 fn split_text_lossless(text: &str, max_chars: usize) -> Vec<String> {
@@ -1460,7 +1492,7 @@ const VOICE_OUTPUT: &str = r#"
 {"lines":[1,2],"title":"不超过 15 字的标题","summary":"1–3 句高度概括（多人长讨论最多 3–4 句）","scene":"work|meeting|chat|family|dispute","interaction":"conversation|commitment|monologue|dictation|ai_command","people":[],"topics":[],"keywords":[],"times":[],"decisions":[],"my_todos":[],"their_commitments":[],"next":[]}
 可选提供 decision_lines / my_todo_lines / their_commitment_lines / next_lines（与对应列表等长，前情原项用 0）。
 continuation="none" 时全部新章节放 new_items（或 items）；"merge" 时整批续接上一章放 merged；"split" 时续接前段放 merged、新场景放 new_items。纯噪音无内容可用 {"lines":[3],"skip":true}。
-同一场对话或连续活动默认合为一个章节，仅在明显切换无关场景/话题时才拆分。summary 须高度概括核心主题与最终结论/决定/待办，合并重复与试探细节，不写流水账、不输出「无决定/无待办」「说话人待确认」等套话。scene 仅取 work|meeting|chat|family|dispute（工作交流/会议/闲聊/家庭/争论），都不明显匹配时留空。"#;
+持续录音中只要切换到新话题、新活动或新场景，默认用 continuation="none" 新建章节；仅当本批开头直接延续前情章节同一未完对话/事件（或跨设备同一时段补录）时才使用 "merge"/"split"。使用 "merge"/"split" 时，merged.summary 会覆盖前情章节原摘要，必须完整融合前情摘要中的关键事件、决定与待办，不可只写本批新内容而丢掉前情。summary 须高度概括核心主题与最终结论/决定/待办，合并重复与试探细节，不写流水账、不输出「无决定/无待办」「说话人待确认」等套话。scene 仅取 work|meeting|chat|family|dispute（工作交流/会议/闲聊/家庭/争论），都不明显匹配时留空。"#;
 
 fn speaker_name(s: &SegmentItem) -> &str {
     if let Some(name) = s
@@ -2814,5 +2846,216 @@ mod tests {
         assert!(cross_msgs[1].content.contains("转写（UTC）\n\n"));
         assert!(cross_msgs[1].content.contains("#1 [2026-12-31 23:59:50 phone 我] 跨天前"));
         assert!(cross_msgs[1].content.contains("#2 [2027-01-01 00:00:05 phone 我] 跨天后"));
+    }
+
+    #[tokio::test]
+    async fn continuous_multi_hour_recording_keeps_distinct_chapters_and_allows_overlap_backfill() {
+        let (dir, store) = temp_store("long-recording-chapters");
+        let base = Utc.with_ymd_and_hms(2027, 1, 2, 10, 23, 0).unwrap();
+        let mgr = Arc::new(OrganizeManager::new(store.clone(), 0));
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::with_fn("mock", |msgs| {
+            let user = &msgs[1].content;
+            if user.contains("前情章节") {
+                Ok(json!({
+                    "continuation": "merge",
+                    "merged": {
+                        "lines": [1],
+                        "title": "合并章",
+                        "summary": format!("merged:{}", user.lines().find(|l| l.starts_with("#1 ")).unwrap_or(""))
+                    }
+                })
+                .to_string())
+            } else {
+                Ok(json!({
+                    "continuation": "none",
+                    "new_items": [{
+                        "lines": [1],
+                        "title": "新章节",
+                        "summary": format!("chapter:{}", user.lines().find(|l| l.starts_with("#1 ")).unwrap_or(""))
+                    }]
+                })
+                .to_string())
+            }
+        }))));
+
+        // Simulate periodic flushes over 2+ hours: every 10 minutes from +0m to +120m.
+        for step in (0..=120).step_by(10) {
+            let start = base + chrono::Duration::minutes(step);
+            store
+                .insert_segment(
+                    "recorder-local",
+                    "device",
+                    start,
+                    start + chrono::Duration::seconds(30),
+                    Some("zh"),
+                    &format!("第{step}分钟的内容"),
+                )
+                .unwrap();
+            let res = mgr.organize_now("manual").await;
+            assert!(res.ok, "{:?}", res.error);
+        }
+
+        let policy = crate::access::ReadPolicy::anonymous_local();
+        let feed = store
+            .query_feed(
+                &policy,
+                &crate::store::FeedQuery {
+                    kind: Some("voice_timeline".into()),
+                    limit: 50,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        // With MAX_FORWARD_MERGE_SPAN_SECS = 30m, a 120m continuous run must create >= 4 distinct chapters
+        // (never collapsing into 1 overwritten memory).
+        assert!(
+            feed.items.len() >= 4,
+            "expected >= 4 chapters over 120m recording, got {}",
+            feed.items.len()
+        );
+        // Earlier chapter (0m) summary must survive intact on the timeline.
+        let texts: Vec<String> = feed
+            .items
+            .iter()
+            .filter_map(|it| match it {
+                crate::store::FeedItem::Memory(m) => Some(m.text.clone()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            texts.iter().any(|t| t.contains("第0分钟的内容") || t.contains("第20分钟的内容")),
+            "earliest chapter was overwritten: {texts:?}"
+        );
+        assert!(
+            texts.iter().any(|t| t.contains("第120分钟的内容")),
+            "latest chapter missing: {texts:?}"
+        );
+
+        // Overlapping multi-device backfill inside an existing >30m chapter must STILL see 前情章节 and merge.
+        let long_from = base + chrono::Duration::hours(5);
+        let long_to = long_from + chrono::Duration::minutes(40);
+        let mid_ts = long_from + chrono::Duration::minutes(15);
+        store
+            .with_conn(|conn| {
+                conn.execute(
+                    "INSERT INTO memories(source_id, created_at, kind, text, title, covers_from, covers_to, details)
+                     SELECT id, ?1, 'summary', '长章节原摘要', '长章节', ?2, ?3, '{}' FROM sources WHERE name = 'recorder-local'",
+                    rusqlite::params![to_iso(long_from), to_iso(long_from), to_iso(long_to)],
+                )?;
+                let mem_id = conn.last_insert_rowid();
+                conn.execute(
+                    "INSERT INTO segments(source_id, started_at, ended_at, text)
+                     SELECT id, ?1, ?2, '长章节首段' FROM sources WHERE name = 'recorder-local'",
+                    rusqlite::params![to_iso(long_from), to_iso(long_from + chrono::Duration::seconds(10))],
+                )?;
+                let seg_a = conn.last_insert_rowid();
+                conn.execute(
+                    "INSERT INTO voice_evidence(memory_id, segment_id) VALUES(?1, ?2)",
+                    rusqlite::params![mem_id, seg_a],
+                )?;
+                conn.execute(
+                    "INSERT OR REPLACE INTO app_kv(key, value, updated_at) VALUES('organizer.watermarks', json_object((SELECT CAST(id AS TEXT) FROM sources WHERE name = 'recorder-local'), ?1), ?2)",
+                    rusqlite::params![seg_a, to_iso(long_from)],
+                )?;
+                Ok(())
+            })
+            .unwrap();
+        store
+            .insert_segment(
+                "watch",
+                "device",
+                mid_ts,
+                mid_ts + chrono::Duration::seconds(10),
+                Some("zh"),
+                "重叠补录内容",
+            )
+            .unwrap();
+        let seen_prev = Arc::new(AtomicBool::new(false));
+        let seen_prev_ref = Arc::clone(&seen_prev);
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::with_fn("mock", move |msgs| {
+            if msgs[1].content.contains("长章节原摘要") {
+                seen_prev_ref.store(true, Ordering::SeqCst);
+            }
+            Ok(json!({
+                "continuation": "merge",
+                "merged": { "lines": [1], "title": "长章节", "summary": "长章节原摘要+重叠补录内容" }
+            })
+            .to_string())
+        }))));
+        let overlap_res = mgr.organize_now("manual").await;
+        assert!(overlap_res.ok, "{:?}", overlap_res.error);
+        assert!(seen_prev.load(Ordering::SeqCst), "overlapping backfill must still receive previous chapter");
+        assert_eq!(overlap_res.created_memories, 0);
+
+        drop(mgr);
+        drop(store);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn forward_continuation_stops_on_large_gap_or_segment_count_cap() {
+        let (dir, store) = temp_store("forward-caps");
+        let base = Utc.with_ymd_and_hms(2027, 1, 2, 12, 0, 0).unwrap();
+        let mgr = Arc::new(OrganizeManager::new(store.clone(), 0));
+
+        // 1. Gap > 30m: batch starting 45m after prior.to must NOT receive 前情章节.
+        store
+            .insert_segment("mic", "device", base, base + chrono::Duration::seconds(10), Some("zh"), "早段")
+            .unwrap();
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::fixed(
+            "mock",
+            r#"{"continuation":"none","new_items":[{"lines":[1],"title":"早段","summary":"早段摘要"}]}"#,
+        ))));
+        assert_eq!(mgr.organize_now("manual").await.created_memories, 1);
+
+        let after_gap = base + chrono::Duration::minutes(45);
+        store
+            .insert_segment("mic", "device", after_gap, after_gap + chrono::Duration::seconds(10), Some("zh"), "晚段")
+            .unwrap();
+        let saw_prev_gap = Arc::new(AtomicBool::new(false));
+        let saw_prev_gap_ref = Arc::clone(&saw_prev_gap);
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::with_fn("mock", move |msgs| {
+            if msgs[1].content.contains("前情章节") {
+                saw_prev_gap_ref.store(true, Ordering::SeqCst);
+            }
+            Ok(r#"{"continuation":"none","new_items":[{"lines":[1],"title":"晚段","summary":"晚段摘要"}]}"#.into())
+        }))));
+        assert_eq!(mgr.organize_now("manual").await.created_memories, 1);
+        assert!(!saw_prev_gap.load(Ordering::SeqCst), "45m forward gap must not offer previous chapter");
+
+        // 2. Prior chapter with >= 80 segments: next forward batch (even 10s later) must NOT receive 前情章节.
+        let dense_base = base + chrono::Duration::hours(3);
+        let mut last_seg_id = 0i64;
+        for i in 0..MAX_FORWARD_MERGE_SEGMENTS {
+            let ts = dense_base + chrono::Duration::seconds(i as i64 * 2);
+            last_seg_id = store
+                .insert_segment("mic", "device", ts, ts + chrono::Duration::seconds(1), Some("zh"), "密集句")
+                .unwrap();
+        }
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::fixed(
+            "mock",
+            r#"{"continuation":"none","new_items":[{"title":"密集章","summary":"密集摘要"}]}"#,
+        ))));
+        assert_eq!(mgr.organize_now("manual").await.created_memories, 1);
+        assert!(last_seg_id > 0);
+
+        let next_ts = dense_base + chrono::Duration::seconds((MAX_FORWARD_MERGE_SEGMENTS as i64) * 2 + 10);
+        store
+            .insert_segment("mic", "device", next_ts, next_ts + chrono::Duration::seconds(5), Some("zh"), "超出段数上限")
+            .unwrap();
+        let saw_prev_dense = Arc::new(AtomicBool::new(false));
+        let saw_prev_dense_ref = Arc::clone(&saw_prev_dense);
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::with_fn("mock", move |msgs| {
+            if msgs[1].content.contains("前情章节") {
+                saw_prev_dense_ref.store(true, Ordering::SeqCst);
+            }
+            Ok(r#"{"continuation":"none","new_items":[{"lines":[1],"title":"新密集章","summary":"新密集摘要"}]}"#.into())
+        }))));
+        assert_eq!(mgr.organize_now("manual").await.created_memories, 1);
+        assert!(!saw_prev_dense.load(Ordering::SeqCst), ">= 80 segment chapter must not offer previous chapter");
+
+        drop(mgr);
+        drop(store);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

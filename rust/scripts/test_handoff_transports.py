@@ -646,7 +646,7 @@ class Handoff(unittest.TestCase):
             else:
                 self.assertTrue(result["isError"])
                 self.assertIn("[permission_denied]", result["content"][0]["text"])
-            self.request("/api/skill/tools/get_handoff", token, {"project_id": "Other"}, 200 if readable else 403)
+            self.request("/api/skill/tools/get_handoff", token, {"project_id": "Other"}, 403)
 
     def test_grants_and_disabled_tools(self):
         def tools(token):

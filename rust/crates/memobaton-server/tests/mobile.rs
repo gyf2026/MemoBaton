@@ -331,8 +331,8 @@ async fn mobile_project_can_resume_only_the_granted_project() {
         .await
         .to_string()
         .contains("start"));
-    // Under the 4-category model, project read covers all projects (no per-project partitioning).
-    call(&r, key, "/api/projects/other/turns", Value::Null, 200).await;
+    // The demo-only token cannot read another project.
+    call(&r, key, "/api/projects/other/turns", Value::Null, 403).await;
     call(&r,key,"/api/context/report",json!({"project_id":"demo","message_id":"phone1","session_id":"session","turn":{"user":"update","reply":"mobile result"}}),200).await;
     assert!(
         call(&r, "desk-key", "/api/projects/demo/turns", Value::Null, 200)
@@ -951,10 +951,12 @@ async fn paused_manual_voice_sample_requires_live_management_and_recorder() {
         fn enroll_pcm(&self, _: &[u8]) -> Result<Vec<f32>, String> { Ok(vec![1., 0.]) }
         fn identify_pcm(&self, _: &[u8], _: &[(String, Vec<f32>)]) -> Result<Option<(String, f32)>, String> { Ok(None) }
     }
-    let (_tmp, mut state, router, key) = paired_voice_fixture().await;
+    let (_tmp, state, router, key) = paired_voice_fixture().await;
     drop(router);
     let ready = Arc::new(AtomicBool::new(false));
-    Arc::get_mut(&mut state).unwrap().voiceprint = Arc::new(Synthetic(ready.clone()));
+    let mut state = Arc::into_inner(state).expect("isolated voiceprint fixture");
+    state.voiceprint = Arc::new(Synthetic(ready.clone()));
+    let state = Arc::new(state);
     let db = &state.store;
     db.insert_token("plain", "plain", &["transcript:write"], "recorder").unwrap();
     assert!(!ops::get_listening_status(db).unwrap().paused);

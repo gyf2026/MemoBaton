@@ -4694,13 +4694,12 @@ async fn owner_shares_only_approved_scene_excerpt() {
     assert_eq!(raw["recent_turns"].as_array().unwrap().len(), 1);
     assert_eq!(raw["recent_turns"][0]["turn"]["user"], body["text"]);
     assert_eq!(raw["recent_turns"][0]["turn"]["source"], "paraphrase");
-    // Under the 4-category model, `project:read` covers all projects (no per-project lock),
-    // while personal voice memory (/api/memories/1) remains strictly FORBIDDEN.
+    // Sharing with Alpha grants neither raw voice access nor access through Beta.
     let private = Request::get("/api/memories/1")
         .header("authorization", "Bearer Alpha")
         .body(Body::empty()).unwrap();
     assert_eq!(send_json(&router, private).await.0, StatusCode::FORBIDDEN);
-    assert_eq!(post("Beta", search, recall, hub).await.0, StatusCode::OK);
+    assert_eq!(post("Beta", search, recall, hub).await.0, StatusCode::FORBIDDEN);
     m.set_provider_override(Some(model("项目交付结论")));
     assert_eq!(post("owner", organize, json!({}), hub).await.2["processed_materials"], 1);
     let handoff = post("Alpha", "/api/context/get_handoff", json!({"project_id":"Alpha"}), hub).await.2;

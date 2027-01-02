@@ -305,7 +305,7 @@ mod tests {
         let url = format!("http://{}", listener.local_addr().unwrap());
         let server = tokio::spawn(async move { axum::serve(listener, mock).await.unwrap() });
         let dir = std::env::temp_dir().join(generate_uuid_v4());
-        let mut state = crate::AppState::new(&crate::ServerConfig {
+        let state = crate::AppState::new(&crate::ServerConfig {
             data_dir: dir.clone(),
             require_token: true,
             port: 0,
@@ -314,7 +314,9 @@ mod tests {
         .unwrap();
         let mut updates = Updates::new(None, Some(hex::encode(pair.public_key().as_ref())));
         updates.url = Some(url.parse().unwrap());
-        Arc::get_mut(&mut state).unwrap().rule_updates = updates;
+        let mut state = Arc::into_inner(state).expect("isolated rule update fixture");
+        state.rule_updates = updates;
+        let state = Arc::new(state);
         state
             .store
             .insert_token("owner", "owner", &["owner"], "console")

@@ -1068,8 +1068,11 @@ fn hybrid_turn_search_filters_visibility_and_keeps_user_words_separate_from_repl
     let req = RecentTurnsQuery { include_reply:true, query:"咖啡".into(),session_id: Some("one".into()),..Default::default() };
     let turns = store.search_project_turns(&reader, "demo", &req, Some(&engine)).unwrap();
     assert_eq!(turns["items"], inputs["user_inputs"]);
-    // Under the 4-category model, `project:read` covers all projects (no per-project blocking).
-    assert!(store.search_project_turns(&reader, "other", &req, Some(&engine)).is_ok());
+    // The explicit project:demo scope also applies to hybrid search.
+    assert!(matches!(
+        store.search_project_turns(&reader, "other", &req, Some(&engine)),
+        Err(memobaton_core::handoff::HandoffError::Forbidden)
+    ));
     engine.set_low_power(true);
     assert_eq!(recall(user.clone())["user_inputs"],json!([]));
     engine.set_low_power(false);

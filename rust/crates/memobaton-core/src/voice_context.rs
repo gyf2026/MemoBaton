@@ -370,7 +370,18 @@ pub fn delete_person(store: &Store, id: i64) -> Result<bool, StoreError> {
         if !table_exists(conn, "people_notes")? {
             return Ok(false);
         }
-        let changed = conn.execute("DELETE FROM people_notes WHERE id=?1", [id])?;
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let name: Option<String> = tx
+            .query_row("SELECT name FROM people_notes WHERE id=?1", [id], |r| r.get(0))
+            .optional()?;
+        let Some(name) = name else {
+            return Ok(false);
+        };
+        let changed = tx.execute("DELETE FROM people_notes WHERE id=?1", [id])?;
+        if changed > 0 {
+            crate::center_sync::record_tombstone_tx(&tx, "person", &name)?;
+        }
+        tx.commit()?;
         Ok(changed > 0)
     })
 }
@@ -466,7 +477,18 @@ pub fn delete_glossary(store: &Store, id: i64) -> Result<bool, StoreError> {
         if !table_exists(conn, "glossary_terms")? {
             return Ok(false);
         }
-        let changed = conn.execute("DELETE FROM glossary_terms WHERE id=?1", [id])?;
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let term: Option<String> = tx
+            .query_row("SELECT term FROM glossary_terms WHERE id=?1", [id], |r| r.get(0))
+            .optional()?;
+        let Some(term) = term else {
+            return Ok(false);
+        };
+        let changed = tx.execute("DELETE FROM glossary_terms WHERE id=?1", [id])?;
+        if changed > 0 {
+            crate::center_sync::record_tombstone_tx(&tx, "glossary", &term)?;
+        }
+        tx.commit()?;
         Ok(changed > 0)
     })
 }

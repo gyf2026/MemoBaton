@@ -9,7 +9,7 @@ const active = new WeakMap<Session["client"], Player>();
 
 export function usePlayback(
   s: Session,
-  id: number,
+  id: number | undefined,
   cue: number,
   inline: boolean,
   error: (e?: unknown) => void,
@@ -53,9 +53,10 @@ export function usePlayback(
     busy(true);
     error();
     try {
+      if (segmentId == null && id == null) return;
       const clip = segmentId != null
         ? await client.segmentAudioWindow(segmentId, ctl.signal, at, previous)
-        : await client.recordingWindow(id, ctl.signal, at, previous);
+        : await client.recordingWindow(id!, ctl.signal, at, previous);
       if (ctl.signal.aborted) return;
       if (state.url && state.clip === clip && audio.current) {
         audio.current.currentTime = Math.max(0, at - clip.start);
@@ -120,7 +121,13 @@ export function usePlayback(
           stop();
           error(new Error("decode"));
         }}
-        aria-label={(english ? `Recording #${id}` : `录音 #${id}`)}
+        aria-label={
+          id != null
+            ? (english ? `Recording #${id}` : `录音 #${id}`)
+            : segmentId != null
+              ? (english ? `Segment #${segmentId} audio` : `回听片段 #${segmentId}`)
+              : (english ? "Recording playback" : "回听录音")
+        }
       />
       {Number.isFinite(source.clip.duration) && (
         <details>

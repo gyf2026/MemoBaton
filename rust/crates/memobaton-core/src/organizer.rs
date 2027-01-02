@@ -177,6 +177,7 @@ pub struct OrganizeManager {
     notify: Arc<Notify>,
     worker_handle: Mutex<Option<JoinHandle<()>>>,
     project_organizer: Arc<ProjectOrganizer>,
+    coordinator: std::sync::RwLock<Option<Arc<dyn crate::center_organize::OrganizeCoordinator>>>,
 }
 
 impl OrganizeManager {
@@ -205,7 +206,16 @@ impl OrganizeManager {
             notify: Arc::new(Notify::new()),
             worker_handle: Mutex::new(None),
             project_organizer: Arc::new(ProjectOrganizer::new()),
+            coordinator: std::sync::RwLock::new(None),
         }
+    }
+
+    pub fn set_coordinator(&self, coord: Arc<dyn crate::center_organize::OrganizeCoordinator>) {
+        *self.coordinator.write().unwrap() = Some(coord);
+    }
+
+    pub fn coordinator(&self) -> Option<Arc<dyn crate::center_organize::OrganizeCoordinator>> {
+        self.coordinator.read().unwrap().clone()
     }
 
     pub fn project_organizer(&self) -> Arc<ProjectOrganizer> {
@@ -760,6 +770,42 @@ impl OrganizeManager {
             .await
     }
 
+    async fn run_stage_a_polish(
+        &self,
+        trigger: &str,
+        reference_context: &str,
+        provider: &dyn crate::llm::LlmProvider,
+    ) {
+        let unpolished_count: usize = crate::transcript_polish::list_unpolished_by_source(&self.store)
+            .map(|m| m.values().map(Vec::len).sum())
+            .unwrap_or(0);
+        if unpolished_count > 0 {
+            let item_id = self.start_item(trigger, "转写顺滑", unpolished_count);
+            let polish_res = crate::transcript_polish::polish_pending(
+                &self.store,
+                provider,
+                reference_context,
+                None,
+            )
+            .await;
+            if polish_res.ok {
+                self.finish_item(
+                    &item_id,
+                    "completed",
+                    Some(format!("顺滑 {} 段", polish_res.polished_segments)),
+                    None,
+                );
+            } else {
+                self.finish_item(
+                    &item_id,
+                    "failed",
+                    Some(format!("顺滑 {} 段", polish_res.polished_segments)),
+                    polish_res.error,
+                );
+            }
+        }
+    }
+
     /// Run Stage A smoothing best-effort followed by Stage B organization under a single lock.
     pub async fn polish_and_organize(
         &self,
@@ -768,38 +814,21 @@ impl OrganizeManager {
     ) -> OrganizeRunResult {
         let _guard = self.run_lock.lock().await;
         let _active = ActiveRunGuard::new(self);
-        if let Ok(provider) = self.resolve_provider() {
-            let unpolished_count: usize = crate::transcript_polish::list_unpolished_by_source(&self.store)
-                .map(|m| m.values().map(Vec::len).sum())
-                .unwrap_or(0);
-            if unpolished_count > 0 {
-                let item_id = self.start_item(trigger, "转写顺滑", unpolished_count);
-                let polish_res = crate::transcript_polish::polish_pending(
-                    &self.store,
-                    provider.as_ref(),
-                    reference_context,
-                    None,
-                )
-                .await;
-                if polish_res.ok {
-                    self.finish_item(
-                        &item_id,
-                        "completed",
-                        Some(format!("顺滑 {} 段", polish_res.polished_segments)),
-                        None,
-                    );
-                } else {
-                    self.finish_item(
-                        &item_id,
-                        "failed",
-                        Some(format!("顺滑 {} 段", polish_res.polished_segments)),
-                        polish_res.error,
-                    );
-                }
+        let joined_coord = self.coordinator().is_some()
+            && crate::centers::get_group(&self.store).ok().flatten().is_some();
+        if let Some(coord) = self.coordinator() {
+            coord.pre_sync().await;
+        }
+        // When joined to a center group, defer Stage A until coordination approves RunLocally
+        // so a peer that already finished or is organizing the batch triggers zero LLM calls.
+        if !joined_coord {
+            if let Ok(provider) = self.resolve_provider() {
+                self.run_stage_a_polish(trigger, reference_context, provider.as_ref())
+                    .await;
             }
         }
         let mut res = self
-            .run_organizer_locked(trigger, None, None, reference_context)
+            .run_organizer_locked_inner(trigger, None, None, reference_context, joined_coord)
             .await;
         drop(_active);
         res.status = self.status();
@@ -862,6 +891,18 @@ impl OrganizeManager {
         recording: Option<(i64, i64)>,
         reference_context: &str,
     ) -> OrganizeRunResult {
+        self.run_organizer_locked_inner(trigger, target, recording, reference_context, false)
+            .await
+    }
+
+    async fn run_organizer_locked_inner(
+        &self,
+        trigger: &str,
+        target: Option<i64>,
+        recording: Option<(i64, i64)>,
+        reference_context: &str,
+        mut defer_stage_a: bool,
+    ) -> OrganizeRunResult {
         if self.store.read_only {
             return OrganizeRunResult {
                 ok: false,
@@ -922,9 +963,15 @@ impl OrganizeManager {
                 && trigger != "rebuild_voice"
                 && !self.paused_flag.load(Ordering::SeqCst)
             {
+                let coord = self.coordinator();
                 let outcomes = self
                     .project_organizer
-                    .organize_all_pending(&self.store, provider.as_ref(), 10)
+                    .organize_all_pending_with_coordinator(
+                        &self.store,
+                        provider.as_ref(),
+                        10,
+                        coord.as_deref(),
+                    )
                     .await;
                 proj_err = outcomes
                     .into_iter()
@@ -996,7 +1043,7 @@ impl OrganizeManager {
             .chain(timeline_rows.iter())
             .map(|(_, s)| s.id)
             .collect();
-        let rev_groups = self
+        let mut rev_groups = self
             .store
             .segment_revision_groups(&all_ids)
             .unwrap_or_default();
@@ -1031,7 +1078,7 @@ impl OrganizeManager {
         let mut total_created = 0usize;
         let mut last_err: Option<String> = None;
 
-        for (batch_idx, (refresh, unit)) in work_units.into_iter().enumerate() {
+        for (batch_idx, (refresh, mut unit)) in work_units.into_iter().enumerate() {
             let label = unit.label();
             let fallback_source = unit.fallback_source;
             let source_max_ids = unit.source_max_ids;
@@ -1074,6 +1121,93 @@ impl OrganizeManager {
                 .guidance("organize.voice.zh")
                 .or_else(|| crate::rule_package::BUILTIN.guidance("organize.voice.zh"))
                 .unwrap_or_default();
+
+            let coord_batch_key: Option<String> = if refresh.is_none()
+                && trigger != "rebuild_voice"
+                && self.coordinator().is_some()
+                && crate::centers::get_group(&self.store).ok().flatten().is_some()
+            {
+                let evidence_seg_ids: Vec<i64> = evidence.iter().map(|s| s.id).collect();
+                let item_ids = match crate::center_sync::ensure_sync_ids_for_local_entities(
+                    &self.store,
+                    "segment",
+                    &evidence_seg_ids,
+                ) {
+                    Ok(ids) if !ids.is_empty() => ids,
+                    _ => evidence
+                        .iter()
+                        .map(|s| format!("{}|{}|{}", s.started_at, s.source, s.text))
+                        .collect(),
+                };
+                use sha2::{Digest, Sha256};
+                let rules_ver = hex::encode(Sha256::digest(rule_text.as_bytes()));
+                Some(crate::center_organize::compute_batch_key(
+                    "voice",
+                    "timeline",
+                    &item_ids,
+                    &rules_ver,
+                ))
+            } else {
+                None
+            };
+
+            if let (Some(coord), Some(batch_key)) = (self.coordinator(), coord_batch_key.as_deref()) {
+                match coord.check_batch(batch_key, "voice", "timeline").await {
+                    crate::center_organize::OrganizeCoordOutcome::ReusedCompleted(_) => {
+                        let evidence_seg_ids: Vec<i64> = evidence.iter().map(|s| s.id).collect();
+                        let _ = self.store.commit_multi_source_scene(
+                            &source_max_ids,
+                            fallback_source,
+                            &[],
+                            covers_from.as_deref(),
+                            covers_to.as_deref(),
+                            Utc::now(),
+                            failpoint,
+                            &[],
+                            None,
+                            None,
+                            false,
+                            &[],
+                            &evidence_seg_ids,
+                        );
+                        self.finish_item(
+                            &item_id,
+                            "completed",
+                            Some("已复用对端整理结果".to_string()),
+                            None,
+                        );
+                        continue;
+                    }
+                    crate::center_organize::OrganizeCoordOutcome::SkippedInProgress(_) => {
+                        self.finish_item(
+                            &item_id,
+                            "completed",
+                            Some("对端正在整理，跳过重复执行".to_string()),
+                            None,
+                        );
+                        continue;
+                    }
+                    crate::center_organize::OrganizeCoordOutcome::RunLocally => {}
+                }
+            }
+
+            if defer_stage_a {
+                defer_stage_a = false;
+                self.run_stage_a_polish(trigger, reference_context, provider.as_ref())
+                    .await;
+                rev_groups = self
+                    .store
+                    .segment_revision_groups(&all_ids)
+                    .unwrap_or_default();
+                for chunk in &mut unit.chunks {
+                    for seg in chunk.iter_mut() {
+                        if let Ok(Some(fresh)) = self.store.get_segment_by_id(seg.id) {
+                            seg.revised_text = fresh.revised_text;
+                            seg.skipped = fresh.skipped;
+                        }
+                    }
+                }
+            }
 
             for (idx, chunk) in unit.chunks.iter().enumerate() {
                 if trigger == "auto"
@@ -1214,8 +1348,29 @@ impl OrganizeManager {
                 &skipped_retry_ids,
                 &skipped_segment_ids,
             ) {
-                Ok((created_here, _changed)) => {
+                Ok((created_here, changed_ids)) => {
                     total_created += created_here;
+                    if let Some(batch_key) = coord_batch_key.as_deref() {
+                        if !changed_ids.is_empty() {
+                            let _ = crate::center_sync::bind_batch_memory_sync_ids(
+                                &self.store,
+                                batch_key,
+                                &changed_ids,
+                            );
+                        }
+                    }
+                    if let (Some(coord), Some(batch_key)) =
+                        (self.coordinator(), coord_batch_key.as_deref())
+                    {
+                        coord
+                            .finish_batch(
+                                batch_key,
+                                "voice",
+                                "timeline",
+                                json!({ "created_memories": created_here }),
+                            )
+                            .await;
+                    }
                     self.finish_item(
                         &item_id,
                         "completed",
@@ -1242,9 +1397,15 @@ impl OrganizeManager {
             && trigger != "rebuild_voice"
             && !self.paused_flag.load(Ordering::SeqCst)
         {
+            let coord = self.coordinator();
             let _ = self
                 .project_organizer
-                .organize_all_pending(&self.store, provider.as_ref(), 10)
+                .organize_all_pending_with_coordinator(
+                    &self.store,
+                    provider.as_ref(),
+                    10,
+                    coord.as_deref(),
+                )
                 .await;
         }
 

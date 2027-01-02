@@ -400,6 +400,18 @@ pub fn restore_snapshot(
                 params![&now],
             )?;
         }
+        if table_exists(&tx, "center_invites")? {
+            tx.execute(
+                "UPDATE center_invites SET cancelled_at = ?1 WHERE claimed_at IS NULL AND (cancelled_at IS NULL OR cancelled_at = '')",
+                params![&now],
+            )?;
+        }
+        if table_exists(&tx, "center_members")? {
+            tx.execute("DELETE FROM center_members", [])?;
+        }
+        let _ = tx.execute("DELETE FROM center_group", []);
+        crate::center_sync::clear_center_sync_tables(&tx)?;
+        crate::center_organize::clear_center_organize_tables(&tx)?;
         tx.commit()?;
 
         if verified.includes_audio {

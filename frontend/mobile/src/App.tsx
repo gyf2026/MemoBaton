@@ -10,7 +10,7 @@ import { pairingSuffix } from "./components/statusHelpers";
 import { createNativeBridge } from "./bridge/nativeBridge";
 import { MobileAppController } from "./state/appController";
 import { rememberPair, apiBase, localHubLabel, createSession, pairing, permissions, type MobileSession } from "./session";
-import { acceptsClientPairing, backendAddressKind, pairingError, ApiError, matchesPreview, type PairingPreviewResult } from "./sdk";
+import { acceptsClientPairing, backendAddressKind, pairingError, ApiError, matchesPreview, parseCenterInviteLink, type PairingPreviewResult } from "./sdk";
 import { HubName, useHubName } from "../../shared/ui/HubName";
 import { savedHubName } from "../../shared/ui/session";
 import { Icon } from "../../shared/ui/Visual";
@@ -22,9 +22,30 @@ const subscribe = (notify: () => void) => controller?.subscribe(notify) ?? (() =
 const snapshot = () => controller?.getSnapshot() ?? null;
 function takeLink() {
   const hash = location.hash;
-  if (!/(?:#|&)pair(?:_url)?=/.test(hash)) return "";
+  if (!/(?:#|&)(?:pair(?:_url)?|center-invite|center_invite_url)=/.test(hash)) return "";
   history.replaceState(null, "", location.pathname + location.search);
   return hash;
+}
+function extractCenterInviteFromHash(rawHash: string): string {
+  if (!rawHash) return "";
+  const cleaned = rawHash.startsWith("#") ? rawHash.slice(1) : rawHash;
+  if (cleaned.startsWith("center_invite_url=")) {
+    const embedded = new URLSearchParams(cleaned).get("center_invite_url") || "";
+    if (embedded && parseCenterInviteLink(embedded)) return embedded;
+    return "";
+  }
+  if (parseCenterInviteLink(rawHash)) return rawHash;
+  if (typeof location !== "undefined" && parseCenterInviteLink(location.origin + rawHash)) {
+    return location.origin + rawHash;
+  }
+  return "";
+}
+const FIRST_RUN_KEY = "memobaton.mobile.first_run_done";
+function hasCompletedFirstRun(): boolean {
+  try { return localStorage.getItem(FIRST_RUN_KEY) === "1"; } catch { return false; }
+}
+function markFirstRunDone() {
+  try { localStorage.setItem(FIRST_RUN_KEY, "1"); } catch {}
 }
 const initial = takeLink();
 type Preview = { secret: string; baseUrl: string; preview: PairingPreviewResult };
@@ -37,6 +58,15 @@ export function App() {
   const [adding, setAdding] = useState(false);
   useLayoutEffect(() => s?.protectView(), [s]);
   const [pending, show] = useState<Preview>();
+  const [pendingInvite, setPendingInvite] = useState<{
+    url: string;
+    preview?: { display_name: string; base_url: string; issuer_instance_id: string };
+    busy: boolean;
+    error: string;
+  } | null>(null);
+  const [showFirstRun, setShowFirstRun] = useState<boolean>(
+    () => !!controller && !initial && !hasCompletedFirstRun(),
+  );
   const [error, fail] = useState("");
   const [, refreshCapabilities] = useState(0);
   const [redeemed, setRedeemed] = useState(false);
@@ -89,7 +119,7 @@ export function App() {
     setAdding(false);
     setRaw("");
   }
-  async function run(fn: () => Promise<void>) {
+  async function run(fn: () => Promise<unknown>) {
     const generation = ++seq.current;
     fail("");
     diagnose("");
@@ -114,7 +144,7 @@ export function App() {
       if (seq.current === generation) wait(false);
     }
   }
-  async function connect(token?: string, expected?: string) {
+  async function connect(token?: string, expected?: string, keepOverlay = false) {
     const generation = seq.current;
     const t = snapshot()?.activeTarget;
     const next = createSession(controller, () => {
@@ -128,7 +158,7 @@ export function App() {
     }
     if (seq.current !== generation) {
       next.close();
-      return;
+      return next;
     }
     setOffline(false);
     controller?.noteConnection(next.target, true);
@@ -139,11 +169,14 @@ export function App() {
     active.current?.close();
     active.current = next;
     enter(next);
-    show(undefined);
-    setCenters(false);
-    setDetailsOpen(false);
-    setAdding(false);
-    setRaw("");
+    if (!keepOverlay) {
+      show(undefined);
+      setCenters(false);
+      setDetailsOpen(false);
+      setAdding(false);
+      setRaw("");
+    }
+    return next;
   }
   async function preview(raw: string) {
     const generation = seq.current;
@@ -185,6 +218,8 @@ export function App() {
         deviceName: p.display_name?.trim() || undefined,
       });
       if (!result.ok) throw new DisplayError(result.error);
+      markFirstRunDone();
+      setShowFirstRun(false);
       active.current?.close();
       active.current = null;
       enter(undefined);
@@ -201,6 +236,8 @@ export function App() {
           device_name: ui("移动浏览器", "Mobile browser"),
         });
         if (!matchesPreview(p, result)) throw new DisplayError(ui("配对信息与预览不符", "Pairing differs from preview"));
+        markFirstRunDone();
+        setShowFirstRun(false);
         active.current?.close();
         active.current = null;
         enter(undefined);
@@ -213,7 +250,7 @@ export function App() {
       }
     }
   }
-  async function start() {
+  async function start(keepOverlay = false) {
     if (controller && snapshot()?.activeTarget.mode === "local") {
       await controller.refreshDeviceState();
       if (!snapshot()?.localHost.running) await controller.startLocalHost();
@@ -223,26 +260,122 @@ export function App() {
       }
       if (!snapshot()?.localHost.localAuthReady) throw new DisplayError(ui("本机中心尚未就绪，请重试", "Local hub not ready. Try again."));
     }
-    await connect();
+    return connect(undefined, undefined, keepOverlay);
+  }
+  async function ensureLocalHubForCenterJoin(): Promise<MobileSession | null> {
+    if (!controller) {
+      return active.current || (await start(true));
+    }
+    const snap = snapshot();
+    if (snap && snap.recorder.status !== "idle") {
+      throw new DisplayError(ui("请先结束当前录音，再将本机加入组网。", "Stop recording before joining a center group on this device."));
+    }
+    const localTarget = snap?.targets.find((t) => t.mode === "local");
+    if (!localTarget) {
+      throw new DisplayError(ui("未找到本机中心宿主。", "Local hub target is unavailable."));
+    }
+    if (snap?.activeTarget.mode !== "local") {
+      // Explicitly switch to the local host so joining never operates on a remote hub!
+      active.current?.close();
+      active.current = null;
+      enter(undefined);
+      await controller.switchTarget(localTarget.id, { force: true });
+    }
+    await controller.refreshDeviceState();
+    if (!snapshot()?.localHost.running) {
+      await controller.startLocalHost();
+    }
+    for (let i = 0; i < 40 && !snapshot()?.localHost.localAuthReady; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      await controller.refreshDeviceState();
+    }
+    if (!snapshot()?.localHost.localAuthReady) {
+      throw new DisplayError(ui("本机中心尚未就绪，请重试。", "Local hub is not ready yet. Please retry."));
+    }
+    if (active.current && active.current.target.mode === "local" && !active.current.closed) {
+      return active.current;
+    }
+    return connect(undefined, snapshot()?.localHost.instanceId || undefined, true);
+  }
+  async function openCenterInvite(inviteUrl: string) {
+    const parsed = parseCenterInviteLink(inviteUrl);
+    if (!parsed) throw new DisplayError(ui("组网邀请链接格式无效", "Invalid center invite link"));
+    setPendingInvite({ url: inviteUrl, busy: true, error: "" });
+    setAdding(false);
+    setRaw("");
+    setCenters(true);
+    let session: MobileSession | null = null;
+    try {
+      session = await ensureLocalHubForCenterJoin();
+      if (!session) {
+        setPendingInvite({
+          url: inviteUrl,
+          busy: false,
+          error: ui("本机中心尚未连接，请重试。", "Local hub is not connected yet. Please retry."),
+        });
+        return;
+      }
+      const p = await session.client.previewCenterInvite(inviteUrl);
+      setPendingInvite({ url: inviteUrl, preview: p, busy: false, error: "" });
+    } catch (err) {
+      setPendingInvite({ url: inviteUrl, busy: false, error: errorText(err) });
+    }
+  }
+  async function joinCenterInvite() {
+    if (!pendingInvite || !pendingInvite.preview) return;
+    setPendingInvite((prev) => prev ? { ...prev, busy: true, error: "" } : null);
+    try {
+      const session = await ensureLocalHubForCenterJoin();
+      if (!session) throw new DisplayError(ui("本机中心尚未连接", "Local hub is not connected"));
+      await session.client.joinCenterGroup({
+        url: pendingInvite.url,
+        display_name: session.hubName || localHubLabel,
+      });
+      markFirstRunDone();
+      setShowFirstRun(false);
+      setPendingInvite(null);
+      setCenters(false);
+    } catch (err) {
+      setPendingInvite((prev) => prev ? { ...prev, busy: false, error: errorText(err) } : null);
+    }
   }
   useEffect(() => {
     void run(async () => {
       await controller?.boot();
-      if (initial) await preview(initial);
-      else
+      const initialInvite = extractCenterInviteFromHash(initial);
+      if (initialInvite) {
+        await openCenterInvite(initialInvite);
+      } else if (initial) {
+        await preview(initial);
+      } else if (controller && !hasCompletedFirstRun()) {
+        const snap = controller.getSnapshot();
+        const hasRemote = snap.targets.some((t) => t.mode === "remote" && t.status !== "unauthorized");
+        const hasExistingLocalHost = Boolean(snap.localHost.instanceId) || snap.localHost.localAuthReady;
+        if (hasRemote || hasExistingLocalHost) {
+          markFirstRunDone();
+          setShowFirstRun(false);
+          try { await start(); } catch (e) { if (!(e instanceof ApiError && e.status === 401)) throw e; }
+        }
+      } else {
         try {
           await start();
         } catch (e) {
           if (controller || !(e instanceof ApiError && e.status === 401)) throw e;
         }
+      }
     });
     const link = (e: Event) => {
-      const hash = (e as CustomEvent).detail?.hash || takeLink();
-      if (hash) {
+      const rawHash = (e as CustomEvent).detail?.hash || takeLink();
+      if (!rawHash) return;
+      const inv = extractCenterInviteFromHash(rawHash);
+      if (inv) {
         setRecorderOpen(false);
-        setCenters(true);
-        void run(() => preview(hash));
+        void run(() => openCenterInvite(inv));
+        return;
       }
+      setRecorderOpen(false);
+      setCenters(true);
+      void run(() => preview(rawHash));
     };
     const scanFailed = (e: Event) =>
       fail((e as CustomEvent).detail?.message || ui("无法读取二维码，请粘贴完整配对链接", "Cannot read QR code. Paste the full pairing link."));
@@ -333,7 +466,7 @@ export function App() {
     window.addEventListener("memobaton:back", back);
     return () => window.removeEventListener("memobaton:back", back);
   }, [centers, busy, pending, checkingCenter]);
-  if (s && !centers)
+  if (s && !centers && !pending && !pendingInvite && !showFirstRun)
     return (
       <Suspense fallback={<p className="empty">{ui("读取中…", "Loading…")}</p>}>
         {s.target.mode === "local" && !pending && device?.openBackgroundSettings && (
@@ -404,6 +537,84 @@ export function App() {
             <p role="alert" ref={(el) => el?.scrollIntoView({ block: "nearest" })}>
               {error}
             </p>
+          )}
+          {pendingInvite && (
+            <section className="box settings" role="dialog" aria-label={ui("加入记忆中心组网", "Join center group")}>
+              <h2>{ui("加入记忆中心组网", "Join center group")}</h2>
+              {pendingInvite.busy && !pendingInvite.preview && <p>{ui("正在核对对方身份…", "Verifying peer identity…")}</p>}
+              {pendingInvite.error && <p role="alert">{pendingInvite.error}</p>}
+              {pendingInvite.preview && (
+                <>
+                  <p>
+                    <small>
+                      {controller
+                        ? ui("加入设备（本机）：", "Joining device (local): ") + (s?.target.mode === "local" ? (s.hubName || localHubLabel) : localHubLabel)
+                        : ui("加入设备（当前网页）：", "Joining device (current hub): ") + (s?.hubName || location.host)}
+                    </small>
+                    <br />
+                    <strong>{ui("对方中心：", "Peer hub: ")}{pendingInvite.preview.display_name || ui("对方记忆中心", "Remote center")}</strong>
+                    <br />
+                    <small>{ui("地址：", "Address: ")}{pendingInvite.preview.base_url}</small>
+                    <br />
+                    <small>{ui("实例：", "Instance: ")}{pendingInvite.preview.issuer_instance_id}</small>
+                  </p>
+                  <p>
+                    {ui(
+                      "加入后，两台设备将自动合并并同步记忆、项目、待办和共享设置。录音等原始文件默认保留在原设备。",
+                      "After joining, both devices will automatically merge and sync memories, projects, todos, and shared settings. Raw recordings stay on their original device by default.",
+                    )}
+                  </p>
+                </>
+              )}
+              <footer>
+                <button disabled={pendingInvite.busy} onClick={() => setPendingInvite(null)}>
+                  {ui("取消", "Cancel")}
+                </button>
+                {pendingInvite.preview && (
+                  <button className="primary" disabled={pendingInvite.busy} onClick={() => void run(joinCenterInvite)}>
+                    {pendingInvite.busy ? ui("加入中…", "Joining…") : ui("加入并同步", "Join & sync")}
+                  </button>
+                )}
+              </footer>
+            </section>
+          )}
+          {showFirstRun && !adding && !pending && !pendingInvite && (
+            <section className="box settings" aria-label={ui("首次使用选择", "First-run setup")}>
+              <h2>{ui("选择使用方式", "How do you want to use MemoBaton?")}</h2>
+              <div style={{ display: "grid", gap: 10 }}>
+                <button
+                  type="button"
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => {
+                    setAdding(true);
+                  }}
+                >
+                  {ui("加入已有记忆中心组网（扫码或粘贴邀请）", "Join an existing center group (scan or paste invite)")}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    markFirstRunDone();
+                    setShowFirstRun(false);
+                    if (s) setCenters(false);
+                    else void run(start);
+                  }}
+                >
+                  {ui("独立使用本机中心", "Use standalone on this device")}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => {
+                    setAdding(true);
+                  }}
+                >
+                  {ui("仅连接远程记忆中心（不启动本机存储）", "Connect to a remote hub only")}
+                </button>
+              </div>
+            </section>
           )}
           {redeemed && !s && <p>{ui("已兑换并保存设备授权，可直接重试连接。", "Device grant saved. Retry the connection.")}</p>}
           <div className="duo">
@@ -662,7 +873,12 @@ export function App() {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    void run(() => preview(raw));
+                    const trimmed = raw.trim();
+                    if (parseCenterInviteLink(trimmed)) {
+                      void run(() => openCenterInvite(trimmed));
+                      return;
+                    }
+                    void run(() => preview(trimmed));
                   }}
                 >
                   {controller?.device.scanPairing && (
@@ -678,7 +894,7 @@ export function App() {
                     </button>
                   )}
                   <label>
-                    {ui("粘贴完整配对链接", "Paste the full pairing link")}
+                    {ui("粘贴组网邀请或配对链接", "Paste center invite or pairing link")}
                     <input
                       type="password"
                       name="pair"

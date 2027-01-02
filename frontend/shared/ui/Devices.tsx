@@ -23,6 +23,7 @@ import {
   type Purpose,
 } from "./PairingOptions";
 import { confirmedNetwork, publicCandidate, type NetworkSetup, type NetworkDone } from "./Access";
+import { CentersPanel } from "./CentersPanel";
 import { Modal } from "./Modal";
 import { Icon } from "./Visual";
 import { advertised, formatLocalTime, fullLocalTime, LAN_WARNING } from "./domain";
@@ -747,6 +748,7 @@ function DeviceSettings({ s, network, preferred, setEndpoint, visiting }: {
             })}
           </div>
         </section>
+        <CentersPanel s={s} />
         <section className="box settings">
           <h2>
             <Icon name="plus" size={19} />

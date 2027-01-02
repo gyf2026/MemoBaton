@@ -624,6 +624,7 @@ export interface TokenCreateInput {
   display_name?: string;
   sources?: string[];
   sync_policy?: TokenSyncPolicy;
+  agent_id?: string;
 }
 
 export interface TokenCreateResult {
@@ -632,6 +633,8 @@ export interface TokenCreateResult {
   token: string;
   scopes: string[];
   sync_policy?: TokenSyncPolicy;
+  agent_id?: string;
+  attachment_id?: string;
 }
 
 export interface CoreStatusResponse {
@@ -1373,6 +1376,7 @@ export interface TokenRecord {
   allowed_sources: string[] | null;
   non_project_visibility?: NonProjectVisibility;
   sync_policy?: TokenSyncPolicy;
+  paused?: boolean;
 }
 
 export interface TokenListResponse {
@@ -1413,6 +1417,19 @@ export interface ConnectionClientInfo {
   description: string;
 }
 
+export interface GroupCenterEndpoint {
+  member_id?: string;
+  instance_id: string;
+  display_name: string;
+  is_local: boolean;
+  online: boolean;
+  last_seen_at?: string | null;
+  addresses: Array<{
+    url: string;
+    kind: "loopback" | "lan_http" | "tailscale_private" | "tailscale_funnel" | "public_https" | "unknown" | string;
+  }>;
+}
+
 export interface ConnectionOptions {
   agent_access?: boolean;
   clients: ConnectionClientInfo[];
@@ -1421,6 +1438,8 @@ export interface ConnectionOptions {
   skill_http?: Record<string, unknown> | boolean;
   oauth_issuers?: string[];
   oauth?: Record<string, unknown> | boolean;
+  center_group_joined?: boolean;
+  group_centers?: GroupCenterEndpoint[];
   scopes?: string[];
   [key: string]: unknown;
 }
@@ -2235,4 +2254,158 @@ export interface UpdateInstallResponse {
   build?: string;
   release_version?: string;
   requires_restart: boolean;
+}
+
+export interface CaptureStatusSnapshot {
+  capture_host_connected?: boolean;
+  capturing: boolean;
+  paused_intake: boolean;
+  pending_upload: number;
+  pending_asr: number;
+  updated_at: string;
+}
+
+export interface AsrDelegateConfig {
+  target_member_id?: string | null;
+  fallback_local: boolean;
+  asr_disabled: boolean;
+}
+
+export interface CenterMemberRecord {
+  member_id: string;
+  instance_id: string;
+  display_name: string;
+  pub_key: string;
+  status: "active" | "removed" | "auth_revoked" | string;
+  addresses: string[];
+  rejected_addresses: string[];
+  active_address?: string | null;
+  address_version: number;
+  member_version: number;
+  protocol_version: number;
+  remote_state_seq: number;
+  remote_state_summary: string;
+  acked_state_seq: number;
+  last_seen_at?: string | null;
+  last_exchange_at?: string | null;
+  last_error?: string | null;
+  consecutive_failures: number;
+  joined_at: string;
+  removed_at?: string | null;
+  capture_status?: CaptureStatusSnapshot | null;
+}
+
+export interface CenterInviteRecord {
+  id: string;
+  group_id: string;
+  issuer_instance_id: string;
+  display_name: string;
+  expires_at: string;
+  created_at: string;
+  claimed_at?: string | null;
+  cancelled_at?: string | null;
+  status: "active" | "claimed" | "cancelled" | "expired" | string;
+}
+
+export interface CenterGroupStatus {
+  ok: boolean;
+  protocol_version: number;
+  stage: string;
+  capabilities?: string[];
+  joined: boolean;
+  detached_backup_copy: boolean;
+  group_id?: string | null;
+  local_member_id?: string | null;
+  local_state_seq: number;
+  local_instance_id: string;
+  local_display_name: string;
+  reachable_addresses: string[];
+  desktop_host_managed: boolean;
+  desktop_setup_completed?: boolean;
+  lan_access_enabled: boolean;
+  pending_sync_count?: number;
+  config_backups?: string[];
+  remote_media_count?: number;
+  share_llm_credentials?: boolean;
+  llm_explicitly_disabled?: boolean;
+  allow_remote_capture_control?: boolean;
+  asr_delegate?: AsrDelegateConfig;
+  members: CenterMemberRecord[];
+  invites: CenterInviteRecord[];
+}
+
+export interface GroupAgentAttachment {
+  attachment_id: string;
+  agent_id: string;
+  member_id: string;
+  instance_id: string;
+  center_name: string;
+  is_local: boolean;
+  member_online: boolean;
+  local_token_id: number | null;
+  token_name: string;
+  client: string;
+  via: string;
+  status: "active" | "revoked" | string;
+  applied_status: "active" | "revoked" | string;
+  applied_policy_version: number;
+  sync_pending: boolean;
+  can_rotate_local: boolean;
+  last_seen_at?: string | null;
+  updated_at: string;
+}
+
+export interface GroupAgentRecord {
+  agent_id: string;
+  name: string;
+  display_name: string;
+  description: string;
+  client: string;
+  scopes: string[];
+  allowed_sources?: string[] | null;
+  sync_policy?: TokenSyncPolicy | null;
+  status: "active" | "paused" | "revoked" | string;
+  policy_version: number;
+  updated_at: string;
+  updated_by_member_id: string;
+  attachments: GroupAgentAttachment[];
+}
+
+export interface GroupAgentsResponse {
+  ok: boolean;
+  joined: boolean;
+  local_member_id?: string;
+  local_display_name?: string;
+  agents: GroupAgentRecord[];
+}
+
+export interface CenterInviteCreateResult {
+  id: string;
+  url: string;
+  group_id: string;
+  issuer_instance_id: string;
+  issuer_pub_key: string;
+  display_name: string;
+  expires_at: string;
+  created_at: string;
+  ttl_secs: number;
+}
+
+export interface CenterInvitePreview {
+  valid: boolean;
+  base_url: string;
+  invite_id: string;
+  group_id: string;
+  issuer_instance_id: string;
+  display_name: string;
+  expires_at: string;
+  protocol_version: number;
+  sync_scope: string;
+}
+
+export interface ParsedCenterInvite {
+  baseUrl: string;
+  inviteId: string;
+  secret: string;
+  issuerPubKey: string;
 }

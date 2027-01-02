@@ -655,6 +655,13 @@ fn authenticate_skill(state: &AppState, headers: &HeaderMap) -> Result<Principal
                 "令牌无效或已吊销",
             )
         })?;
+    if principal.scopes.iter().any(|s| s == memobaton_core::centers::CENTER_EXCHANGE_SCOPE) {
+        return Err(auth_error(
+            StatusCode::FORBIDDEN,
+            "forbidden_scope",
+            "组网成员凭据不可用于 Skill 接口",
+        ));
+    }
     Ok(principal)
 }
 
@@ -671,6 +678,15 @@ fn authenticate_mcp(state: &AppState, headers: &HeaderMap) -> Result<Option<Prin
             )
         })?
     };
+    if found.as_ref().is_some_and(|p| {
+        p.scopes.iter().any(|s| s == memobaton_core::centers::CENTER_EXCHANGE_SCOPE)
+    }) {
+        return Err(auth_error(
+            StatusCode::FORBIDDEN,
+            "forbidden_scope",
+            "组网成员凭据不可用于 MCP 接口",
+        ));
+    }
     found.map(Some).ok_or_else(|| {
         let mut resp = auth_error(
             StatusCode::UNAUTHORIZED,

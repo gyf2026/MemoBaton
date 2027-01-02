@@ -127,12 +127,42 @@ public final class MemoBatonHostService extends Service {
     private static volatile MemoBatonHostService sActiveService;
     private volatile boolean coreRunning;
     private volatile Process rustProcess;
+    private volatile LocalHostControlServer controlServer;
     private volatile HostNetwork network;
 
     static String networkCommand(String action, String instance) {
         MemoBatonHostService host = sActiveService;
         if (host == null || host.network == null || host.destroyed) return "{}";
         return host.network.command(action, instance);
+    }
+
+    /** Best-effort non-blocking wake for multi-center reconnect on host network changes. */
+    static void wakeLocalCenters() {
+        MemoBatonHostService host = sActiveService;
+        if (host == null || !host.localRustAlive()) return;
+        final String token = host.prefs.getString(PREF_RUST_LOCAL_CONSOLE_TOKEN, "");
+        if (token == null || token.trim().isEmpty()) return;
+        host.downloader.execute(() -> {
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(LOOPBACK_URL + "/api/admin/centers/wake").openConnection();
+                conn.setRequestMethod("POST");
+                conn.setConnectTimeout(2000);
+                conn.setReadTimeout(2000);
+                conn.setDoOutput(true);
+                conn.setRequestProperty("Authorization", "Bearer " + token);
+                conn.setRequestProperty("X-MemoBaton-Admin", "1");
+                conn.setRequestProperty("Content-Type", "application/json");
+                try (java.io.OutputStream out = conn.getOutputStream()) {
+                    out.write("{}".getBytes(StandardCharsets.UTF_8));
+                }
+                conn.getResponseCode();
+            } catch (Throwable ignored) {
+                // Best-effort wakeup; background backoff handles offline states.
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        });
     }
 
     boolean localRustAlive() {
@@ -788,6 +818,54 @@ public final class MemoBatonHostService extends Service {
             pb.environment().put("MEMOBATON_ASR_MODEL_DIR", modelDir);
             pb.environment().put("MEMOBATON_SHERPA_LIB_PATH", sherpaLibPath);
             pb.environment().put("MEMOBATON_SPEAKER_MODEL_PATH", speakerModelPath);
+            stopControlServerQuietly();
+            try {
+                LocalHostControlServer ctrl = new LocalHostControlServer(
+                        new File(dataDir, ".android-control-token"),
+                        new LocalHostControlServer.Delegate() {
+                            @Override
+                            public LocalHostControlServer.StatusSnapshot readStatus() {
+                                boolean active = (recorder != null && recorder.isReceivingAudio())
+                                        || ContinuousRecorder.STATE_RECORDING.equals(sLiveRecordingState);
+                                int pending = ContinuousRecorder.countQueuedClips(getFilesDir());
+                                return new LocalHostControlServer.StatusSnapshot(active, sLiveRecordingState, pending);
+                            }
+
+                            @Override
+                            public LocalHostControlServer.ControlResult handleRecordAction(String action) {
+                                if ("start".equals(action)) {
+                                    if (!hasRecordAudioPermission()) {
+                                        return LocalHostControlServer.ControlResult.error(
+                                                412, "mic_permission_missing", "Microphone permission required");
+                                    }
+                                    // Resume when paused, or start fresh when idle, via existing resumeOrStart().
+                                    dispatchLocalRecordAction(ACTION_RECORD_RESUME);
+                                    return LocalHostControlServer.ControlResult.ok(action);
+                                }
+                                if ("pause".equals(action)) {
+                                    dispatchLocalRecordAction(ACTION_RECORD_PAUSE);
+                                    return LocalHostControlServer.ControlResult.ok(action);
+                                }
+                                if ("stop".equals(action)) {
+                                    dispatchLocalRecordAction(ACTION_RECORD_STOP);
+                                    return LocalHostControlServer.ControlResult.ok(action);
+                                }
+                                return LocalHostControlServer.ControlResult.error(
+                                        400, "invalid_action", "Unsupported action");
+                            }
+                        });
+                controlServer = ctrl;
+                pb.environment().put("MEMOBATON_CAPTURE_CONTROL_URL", ctrl.baseUrl());
+                pb.environment().put("MEMOBATON_CAPTURE_CONTROL_TOKEN_FILE", ctrl.tokenFile().getAbsolutePath());
+                pb.environment().remove("MEMOBATON_DESKTOP_CONTROL_URL");
+                pb.environment().remove("MEMOBATON_DESKTOP_CONTROL_TOKEN_FILE");
+            } catch (IOException e) {
+                Log.w(TAG, "local host control server failed to start", e);
+                pb.environment().remove("MEMOBATON_CAPTURE_CONTROL_URL");
+                pb.environment().remove("MEMOBATON_CAPTURE_CONTROL_TOKEN_FILE");
+                pb.environment().remove("MEMOBATON_DESKTOP_CONTROL_URL");
+                pb.environment().remove("MEMOBATON_DESKTOP_CONTROL_TOKEN_FILE");
+            }
             String tsnetUrl = network.registeredUrl();
             String tsnetMode = tsnetUrl.isEmpty() ? "off" : network.registeredMode();
             boolean tsnetActive = ("serve".equals(tsnetMode) || "funnel".equals(tsnetMode))
@@ -1120,6 +1198,24 @@ public final class MemoBatonHostService extends Service {
         }
     }
 
+    private void dispatchLocalRecordAction(String action) {
+        Intent intent = new Intent(this, MemoBatonHostService.class).setAction(action);
+        if ((ACTION_RECORD_START.equals(action) || ACTION_RECORD_RESUME.equals(action))
+                && Build.VERSION.SDK_INT >= 26) {
+            startForegroundService(intent);
+        } else {
+            startService(intent);
+        }
+    }
+
+    private void stopControlServerQuietly() {
+        LocalHostControlServer ctrl = controlServer;
+        controlServer = null;
+        if (ctrl != null) {
+            ctrl.close();
+        }
+    }
+
     private void stopCoreQuietly() {
         boolean wasRunning = coreRunning;
         coreRunning = false;
@@ -1127,6 +1223,7 @@ public final class MemoBatonHostService extends Service {
         sActiveCoreRuntime = "none";
         sRustRequireTokenEnabled = false;
         if (wasRunning) updateNotification();
+        stopControlServerQuietly();
         stopRustProcessQuietly();
         NativeAudioRuntime.release();
     }
@@ -1452,6 +1549,7 @@ public final class MemoBatonHostService extends Service {
         if (recorder != null) {
             recorder.release();
         }
+        stopControlServerQuietly();
         if ("remote".equals(prefs.getString(PREF_MODE, ""))) RecordingRetryJob.schedule(this);
         sLiveRecordingState = ContinuousRecorder.STATE_IDLE;
         sRecorderSessionActive = false;

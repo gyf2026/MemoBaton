@@ -13,6 +13,7 @@ export {
   type AndroidBridgeLike,
   type AndroidBridgeStateShape,
   type ApiErrorShape,
+  type AsrDelegateConfig,
   type AskHistoryItem,
   type AskResponse,
   type AskSourceItem,
@@ -26,7 +27,14 @@ export {
   type BackupListResponse,
   type BackupManifest,
   type BackupVerification,
+  type CaptureStatusSnapshot,
+  type CenterGroupStatus,
+  type CenterInviteCreateResult,
+  type CenterInvitePreview,
+  type CenterInviteRecord,
+  type CenterMemberRecord,
   type CommitmentReview,
+  type ParsedCenterInvite,
   type CommitmentReviewsResponse,
   type ConnectionClientInfo,
   type ConnectionOptions,
@@ -48,6 +56,10 @@ export {
   type FunnelConfigInput,
   type FunnelConfigResult,
   type GlossaryTerm,
+  type GroupAgentAttachment,
+  type GroupAgentRecord,
+  type GroupAgentsResponse,
+  type GroupCenterEndpoint,
   type GuidedSettings,
   type HealthAlert,
   type HealthResponse,
@@ -253,6 +265,7 @@ export {
   isPluginRunning,
   MemoBatonClient,
   MemophinClient,
+  parseCenterInviteLink,
   parsePairingLink,
   StaleTargetResponseError,
   summarizePluginState,
@@ -287,7 +300,13 @@ export {
   type RevisionOpKind,
 } from "./revisionDiff.ts";
 export { accessKey, isAgentGrant, oauthScopesAllowed } from "./sessions.ts";
-export { acceptsClientPairing, matchesPreview } from "./pairing.ts";
+export {
+  acceptsClientPairing,
+  buildAgentSetupUrl,
+  filterGroupCenterAddresses,
+  matchesPreview,
+  parseAgentSetupHash,
+} from "./pairing.ts";
 export {
   matchKnownPeople,
   matchMemoryPeople,

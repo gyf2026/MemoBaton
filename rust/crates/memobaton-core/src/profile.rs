@@ -332,8 +332,23 @@ pub fn delete_profile_fact(
         return Err(ProfileError::Forbidden("仅 owner 或该条目创建者（含 delete:own）可删除".to_string()));
     }
     let changed = store.with_conn_mut(|conn| {
-        conn.execute("DELETE FROM user_profile_facts WHERE id = ?1", [id])
-            .map_err(StoreError::from)
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let key_row: Option<(String, String, String)> = tx
+            .query_row(
+                "SELECT source, category, fact_key FROM user_profile_facts WHERE id = ?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .optional()?;
+        let changed = tx.execute("DELETE FROM user_profile_facts WHERE id = ?1", [id])?;
+        if changed > 0 {
+            if let Some((src, cat, fk)) = key_row {
+                let entity_id = format!("{src}|{cat}|{fk}");
+                crate::center_sync::record_tombstone_tx(&tx, "profile_fact", &entity_id)?;
+            }
+        }
+        tx.commit()?;
+        Ok(changed)
     })?;
     Ok(changed > 0)
 }

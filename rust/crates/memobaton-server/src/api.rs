@@ -1,6 +1,7 @@
 //! HTTP route handlers for MemoBaton Core API contracts.
 
 mod backups_sync;
+pub mod centers;
 mod console;
 mod guided_settings;
 mod health;
@@ -130,6 +131,56 @@ pub fn build_router_with_mobile(state: Arc<AppState>, mobile_dir: Option<std::pa
             post(network_admin::post_admin_network_advertised),
         )
         .route("/api/admin/network/funnel", post(network_admin::post_admin_network_funnel))
+        .route("/api/admin/network/lan-access", post(network_admin::post_admin_network_lan_access))
+        .route("/api/centers/invite/preview", post(centers::post_center_invite_preview))
+        .route("/api/centers/invite/claim", post(centers::post_center_invite_claim))
+        .route("/api/centers/exchange", post(centers::post_center_exchange))
+        .route("/api/centers/organize/coord", post(centers::post_center_organize_coord))
+        .route("/api/centers/media/fetch", post(centers::post_center_media_fetch))
+        .route("/api/centers/media/receive", post(centers::post_center_media_receive))
+        .route("/api/centers/asr/process", post(centers::post_center_asr_process))
+        .route("/api/centers/capture/control", post(centers::post_center_capture_control))
+        .route("/api/admin/centers", get(centers::get_admin_centers))
+        .route("/api/admin/centers/invites", post(centers::post_admin_center_invites))
+        .route("/api/admin/centers/invites/{id}", delete(centers::delete_admin_center_invite))
+        .route("/api/admin/centers/join/preview", post(centers::post_admin_center_join_preview))
+        .route("/api/admin/centers/join", post(centers::post_admin_center_join))
+        .route("/api/admin/centers/sync", post(centers::post_admin_center_sync))
+        .route("/api/admin/centers/wake", post(centers::post_admin_center_wake))
+        .route(
+            "/api/admin/centers/sync-settings",
+            get(centers::get_admin_center_sync_settings).put(centers::put_admin_center_sync_settings),
+        )
+        .route("/api/admin/centers/config/restore", post(centers::post_admin_center_config_restore))
+        .route(
+            "/api/admin/centers/asr-delegate",
+            get(centers::get_admin_asr_delegate).put(centers::put_admin_asr_delegate),
+        )
+        .route(
+            "/api/admin/centers/capture-control-policy",
+            get(centers::get_admin_capture_control_policy).put(centers::put_admin_capture_control_policy),
+        )
+        .route("/api/admin/centers/media/copy", post(centers::post_admin_center_media_copy))
+        .route(
+            "/api/admin/centers/members/{member_id}/capture-control",
+            post(centers::post_admin_center_capture_control),
+        )
+        .route(
+            "/api/admin/centers/members/{member_id}/addresses",
+            post(centers::post_admin_center_member_addresses),
+        )
+        .route("/api/admin/centers/members/{member_id}", delete(centers::delete_admin_center_member))
+        .route("/api/admin/centers/agents", get(centers::get_admin_center_agents))
+        .route(
+            "/api/admin/centers/agents/{agent_id}",
+            patch(centers::patch_admin_center_agent).delete(centers::delete_admin_center_agent),
+        )
+        .route(
+            "/api/admin/centers/agents/{agent_id}/attachments/{attachment_id}",
+            delete(centers::delete_admin_center_agent_attachment),
+        )
+        .route("/api/admin/desktop/setup", post(centers::post_admin_desktop_setup))
+        .route("/api/recordings/endpoints", get(centers::get_recording_endpoints))
         .route("/api/admin/features/prepare", post(post_admin_features_prepare))
         .route("/api/admin/tokens", get(tokens::get_admin_tokens).post(tokens::post_admin_tokens))
         .route("/api/admin/tokens/{id}", patch(tokens::patch_admin_token))
@@ -302,7 +353,10 @@ async fn post_hub_name(
         return json_error(StatusCode::BAD_REQUEST, "invalid_hub_name", "中心名称无效", None);
     }
     match state.store.set_kv(HUB_NAME, name) {
-        Ok(()) => Json(json!({"hub_name": name})).into_response(),
+        Ok(()) => {
+            centers::bump_center_state(&state, "hub_name");
+            Json(json!({"hub_name": name})).into_response()
+        }
         Err(StoreError::ReadOnly) => {
             json_error(StatusCode::CONFLICT, "read_only_db", "database is read-only", None)
         }
@@ -369,20 +423,27 @@ async fn request_boundary(State(state): State<Arc<AppState>>, req: Request, next
             return json_error(StatusCode::CONFLICT, "instance_mismatch", "目标实例已变化，请重新连接", None);
         }
     }
-    let consent_page = req.uri().path() == "/oauth-consent";
-    // The external client's top-level navigation remains cross-site after the 303.
-    // Keep the exception off all API writes, subresources and cross-origin fetches.
-    let consent_navigation = req.method() == axum::http::Method::GET
-        && (req.uri().path() == "/oauth/authorize"
-            || (consent_page && headers.get("sec-fetch-mode").is_some_and(|v| v == "navigate")
-                && headers.get("sec-fetch-dest").is_some_and(|v| v == "document")));
-    if (!consent_navigation && headers.get("sec-fetch-site").is_some_and(|v| v != "same-origin" && v != "none"))
+    let path = req.uri().path();
+    let consent_page = path == "/oauth-consent";
+    let top_level_document_navigation = req.method() == axum::http::Method::GET
+        && headers.get("sec-fetch-mode").is_some_and(|v| v == "navigate")
+        && headers.get("sec-fetch-dest").is_some_and(|v| v == "document");
+    let spa_entry_page = matches!(
+        path,
+        "/" | "/index.html" | "/mobile" | "/mobile/" | "/mobile/index.html"
+    );
+    // Top-level browser navigations to the SPA shell (e.g. clicking a target-hub
+    // Agent setup link from another center) and OAuth consent pages carry
+    // cross-site/same-site Sec-Fetch-Site headers. Keep the exception strictly
+    // off all /api/*, /mcp, writes, subresources, and cross-origin fetches.
+    let allowed_navigation = (req.method() == axum::http::Method::GET && path == "/oauth/authorize")
+        || (top_level_document_navigation && (consent_page || spa_entry_page));
+    if (!allowed_navigation && headers.get("sec-fetch-site").is_some_and(|v| v != "same-origin" && v != "none"))
         || (!eff_require_token && ["forwarded", "x-forwarded-for", "x-real-ip", "x-forwarded-host"].iter().any(|k| headers.contains_key(*k))) {
         return deny();
     }
     // Transport endpoints also accept owner/device credentials or no
     // bearer at all. Keep OAuth client inventory and revocation available.
-    let path = req.uri().path();
     let agent_endpoint = path == "/mcp" || path.starts_with("/api/skill/")
         || path.starts_with("/.well-known/oauth-") || path.starts_with("/oauth/")
         || consent_page || path.starts_with("/api/admin/oauth/consent/")

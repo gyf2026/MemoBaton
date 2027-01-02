@@ -150,7 +150,7 @@ function expandLegacyScopes(raw: string[]): string[] {
     } else if (s === "agent:shared" || s === "memory:cross_source") {
       continue;
     } else if (s.startsWith("project:") && s !== "project:read" && s !== "project:write") {
-      out.add("project:read");
+      out.add(s);
     } else {
       out.add(s);
     }
@@ -435,6 +435,7 @@ export function SyncPolicyEditor({
 
 export function TokenEditPanel({
   token,
+  projects = [],
   busy,
   onSave,
   onCancel,
@@ -452,14 +453,54 @@ export function TokenEditPanel({
   onCancel: () => void;
 }) {
   const isOwner = token.scopes.includes("owner") || token.scopes.includes("admin");
+  const isProjectSelector = (s: string) =>
+    s.startsWith("project:") && s !== "project:read" && s !== "project:write";
+  const initialExpanded = isOwner ? [...token.scopes] : expandLegacyScopes(token.scopes);
   const [displayName, setDisplayName] = useState(token.display_name || token.name);
-  const [scopes, setScopes] = useState<string[]>(() =>
-    isOwner ? [...token.scopes] : expandLegacyScopes(token.scopes),
+  const [categoryScopes, setCategoryScopes] = useState<string[]>(() =>
+    isOwner ? initialExpanded : initialExpanded.filter((s) => !isProjectSelector(s)),
+  );
+  const [projectIds, setProjectIds] = useState<string[]>(() =>
+    isOwner
+      ? []
+      : initialExpanded
+          .filter(isProjectSelector)
+          .map((s) => s.slice("project:".length))
+          .filter(Boolean),
+  );
+  const [restrictSources, setRestrictSources] = useState<boolean>(() =>
+    Array.isArray(token.allowed_sources),
+  );
+  const [sourcesText, setSourcesText] = useState<string>(() =>
+    Array.isArray(token.allowed_sources) ? token.allowed_sources.join(", ") : "",
   );
   const [syncPolicy, setSyncPolicy] = useState<TokenSyncPolicy>(() =>
     normalizeSyncPolicy(token.sync_policy),
   );
-  const currentPreset = agentPresets.find((p) => sameScopeSet(scopes, p.scopes))?.id || "custom";
+  const currentPreset =
+    agentPresets.find((p) => sameScopeSet(categoryScopes, p.scopes))?.id || "custom";
+
+  const knownProjects: Array<{ id: string; label: string }> = [
+    ...projects.map((p) => ({ id: p.id, label: p.display_name || p.id })),
+    ...projectIds
+      .filter((pid) => !projects.some((p) => p.id === pid))
+      .map((pid) => ({ id: pid, label: pid })),
+  ];
+
+  const toggleProject = (pid: string) => {
+    setProjectIds((prev) =>
+      prev.includes(pid) ? prev.filter((id) => id !== pid) : [...prev, pid],
+    );
+  };
+
+  const finalScopes = isOwner
+    ? categoryScopes
+    : [...categoryScopes, ...projectIds.map((pid) => `project:${pid}`)];
+
+  const parsedSources = sourcesText
+    .split(/[,，\n]/)
+    .map((s) => s.trim())
+    .filter(Boolean);
 
   return (
     <div className="inline-edit">
@@ -482,11 +523,66 @@ export function TokenEditPanel({
         ) : (
           <div className="scope-editor">
             <h3>{ui("快捷预设", "Presets")}</h3>
-            <Usage current={currentPreset} choose={(p) => setScopes([...p.scopes])} />
+            <Usage current={currentPreset} choose={(p) => setCategoryScopes([...p.scopes])} />
             <h3>{ui("按类目权限", "Category permissions")}</h3>
-            <CategoryMatrix scopes={scopes} onChange={setScopes} />
+            <CategoryMatrix scopes={categoryScopes} onChange={setCategoryScopes} />
+            <details open={projectIds.length > 0 || restrictSources}>
+              <summary style={{ cursor: "pointer", fontSize: "0.9em", margin: "8px 0" }}>
+                {ui("高级范围设置（具体项目 / 来源限制）", "Advanced scope restrictions (projects / sources)")}
+              </summary>
+              <div style={{ display: "grid", gap: 8, padding: "4px 0 8px" }}>
+                <div>
+                  <small>
+                    <strong>{ui("具体项目范围", "Specific project scope")}</strong>
+                    {" · "}
+                    {ui("未勾选任何项目时表示允许全部项目。", "Leave unchecked to allow all projects.")}
+                  </small>
+                  {knownProjects.length > 0 ? (
+                    <div style={{ display: "grid", gap: 4, marginTop: 4 }}>
+                      {knownProjects.map((p) => (
+                        <label key={p.id} className="check-item">
+                          <input
+                            type="checkbox"
+                            disabled={busy}
+                            checked={projectIds.includes(p.id)}
+                            onChange={() => toggleProject(p.id)}
+                          />
+                          <span>
+                            {p.label}
+                            {p.label !== p.id && <small className="inline-muted"> ({p.id})</small>}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  ) : (
+                    <small className="inline-muted" style={{ display: "block", marginTop: 4 }}>
+                      {ui("暂无已登记项目。", "No registered projects yet.")}
+                    </small>
+                  )}
+                </div>
+                <div>
+                  <label className="check-item">
+                    <input
+                      type="checkbox"
+                      disabled={busy}
+                      checked={restrictSources}
+                      onChange={(e) => setRestrictSources(e.target.checked)}
+                    />
+                    <span>{ui("限制允许读取的来源", "Restrict allowed sources")}</span>
+                  </label>
+                  {restrictSources && (
+                    <input
+                      style={{ marginTop: 4 }}
+                      value={sourcesText}
+                      onChange={(e) => setSourcesText(e.target.value)}
+                      placeholder={ui("来源名，逗号分隔（如 agent:2, phone）", "Source names, comma-separated (e.g. agent:2, phone)")}
+                    />
+                  )}
+                </div>
+              </div>
+            </details>
             <SyncPolicyEditor
-              scopes={scopes}
+              scopes={categoryScopes}
               value={syncPolicy}
               onChange={setSyncPolicy}
               disabled={busy}
@@ -496,12 +592,12 @@ export function TokenEditPanel({
         <div className="row">
           <button
             className="primary"
-            disabled={!scopes.length}
+            disabled={!categoryScopes.length}
             onClick={() =>
               onSave(
                 displayName.trim(),
-                scopes,
-                undefined,
+                finalScopes,
+                isOwner ? undefined : restrictSources ? parsedSources : null,
                 isOwner ? undefined : syncPolicy,
               )
             }

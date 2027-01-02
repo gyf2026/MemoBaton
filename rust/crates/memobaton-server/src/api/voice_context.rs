@@ -84,6 +84,7 @@ pub(super) async fn delete_admin_person(
     };
     match voice_context::delete_person(&state.store, id) {
         Ok(true) => {
+            state.center_wake.notify_one();
             audit_best_effort(
                 &state,
                 &principal.name,
@@ -149,6 +150,7 @@ pub(super) async fn delete_admin_glossary(
     };
     match voice_context::delete_glossary(&state.store, id) {
         Ok(true) => {
+            state.center_wake.notify_one();
             audit_best_effort(
                 &state,
                 &principal.name,

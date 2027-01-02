@@ -110,3 +110,66 @@ pub(super) async fn post_admin_network_funnel(
         Err(e) => json_error(StatusCode::INTERNAL_SERVER_ERROR, "server_error", &e.to_string(), None),
     }
 }
+
+#[derive(Debug, Deserialize)]
+pub(super) struct LanAccessBody {
+    enabled: bool,
+}
+
+pub(super) async fn post_admin_network_lan_access(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(body): Json<LanAccessBody>,
+) -> Response {
+    let principal = match resolve_owner_principal(&state, &headers, true) {
+        Ok(p) => p,
+        Err(resp) => return resp,
+    };
+    if state.desktop_control_url.is_none() || state.desktop_control_token_file.is_none() {
+        return json_error(
+            StatusCode::BAD_REQUEST,
+            "unsupported_host",
+            "当前运行方式不支持一键切换局域网监听，请在启动参数或 Docker Compose 中配置",
+            None,
+        );
+    }
+    let payload = json!({ "enabled": body.enabled });
+    match super::updates::call_desktop_control_json(
+        &state,
+        reqwest::Method::POST,
+        "/control/lan-access",
+        Some(&payload),
+    )
+    .await
+    {
+        Ok(res) => {
+            if body.enabled {
+                let mut urls = state.effective_advertised_urls();
+                let mut changed = false;
+                for ip in network::detect_lan_ipv4s() {
+                    let cand = format!("http://{ip}:{}", state.port);
+                    if !urls.contains(&cand) {
+                        urls.push(cand);
+                        changed = true;
+                    }
+                }
+                if changed {
+                    let _ = network::save_advertised_urls(&state.store, urls);
+                }
+            }
+            audit_best_effort(
+                &state,
+                &principal.name,
+                if body.enabled {
+                    "network.lan.enable"
+                } else {
+                    "network.lan.disable"
+                },
+                "desktop",
+                "",
+            );
+            Json(res).into_response()
+        }
+        Err(err) => json_error(StatusCode::BAD_GATEWAY, "lan_toggle_failed", &err, None),
+    }
+}

@@ -248,9 +248,14 @@ fn samples_preserve_numeric_revisions_and_quoted_words_without_assigning_intent(
     assert_eq!(scoped["total_turns"], inputs.len());
     assert_eq!(scoped["older_user_inputs"].as_array().unwrap().len(), 3);
     assert_eq!(scoped["history_sample"]["incomplete"], false);
-    // Under the 4-category model, `reader` has `project:read` and can query all projects.
+    // Explicit `project:Album` restricts `reader` to `Album`; unrestricted `project:read` accesses all projects.
+    assert!(matches!(
+        db.handoff(&reader, "get_handoff", &json!({"project_id":"Other"})),
+        Err(HandoffError::Forbidden)
+    ));
+    let all_reader = actor(&db, "all-reader", &["project:read"]);
     assert!(db
-        .handoff(&reader, "get_handoff", &json!({"project_id":"Other"}))
+        .handoff(&all_reader, "get_handoff", &json!({"project_id":"Other"}))
         .is_ok());
 }
 
@@ -533,14 +538,25 @@ fn source_project_category_and_revocation_apply_to_every_reference() {
         json!({"project_id":"Album","title":"private","material_id":report["id"]}),
     );
     let lookup = json!({"project_id":"Album","material_id":report["id"]});
-    // Under the 4-category model, `other` has `project:read/write` + `commitments:read/write` (no per-project lock),
-    // so all project & commitment tools succeed, while voice memory management tools remain Forbidden.
+    // Explicit `project:Other` denies reading `Album` across project tools.
     for tool in ["get_handoff", "list_changes", "recall", "query_facts", "get_evidence", "list_todos"] {
-        assert!(db.handoff(&other, tool, &lookup).is_ok(), "{tool}");
+        assert!(
+            matches!(db.handoff(&other, tool, &lookup), Err(HandoffError::Forbidden)),
+            "{tool}"
+        );
+    }
+    // An unrestricted 4-category actor can read `Album`, while voice/admin tools remain Forbidden.
+    let unrestricted = actor(
+        &db,
+        "unrestricted",
+        &["project:read", "project:write", "commitments:read", "commitments:write"],
+    );
+    for tool in ["get_handoff", "list_changes", "recall", "query_facts", "get_evidence", "list_todos"] {
+        assert!(db.handoff(&unrestricted, tool, &lookup).is_ok(), "{tool}");
     }
     for tool in ["list_sources", "memory_history", "update_memory"] {
         assert!(
-            matches!(db.handoff(&other, tool, &lookup), Err(HandoffError::Forbidden)),
+            matches!(db.handoff(&unrestricted, tool, &lookup), Err(HandoffError::Forbidden)),
             "{tool}"
         );
     }
@@ -1685,17 +1701,34 @@ fn project_matching_bindings_manual_override_merge_and_undo() {
     .unwrap();
     assert_eq!(ws_other_dev.status, "unmatched");
 
-    // Under the 4-category model, `p_a` has `project:read` and sees both projects named SharedName.
+    // Explicit `project:proj-a` limits `p_a` to `proj-a` only; unrestricted `project:read` sees both.
     let scoped_res = call(
         &db,
         &p_a,
         "resolve_entity",
         json!({"name": "SharedName"}),
     );
-    assert_eq!(scoped_res["status"], "ambiguous");
-    let seen_b = call(
+    assert_eq!(scoped_res["status"], "matched");
+    assert_eq!(scoped_res["project"]["id"], "proj-a");
+    let hidden_b = call(
         &db,
         &p_a,
+        "resolve_entity",
+        json!({"repo": "https://github.com/OrgB/SharedName.git"}),
+    );
+    assert_eq!(hidden_b["status"], "unmatched");
+
+    let all_p = actor(&db, "all-p", &["project:read"]);
+    let all_res = call(
+        &db,
+        &all_p,
+        "resolve_entity",
+        json!({"name": "SharedName"}),
+    );
+    assert_eq!(all_res["status"], "ambiguous");
+    let seen_b = call(
+        &db,
+        &all_p,
         "resolve_entity",
         json!({"repo": "https://github.com/OrgB/SharedName.git"}),
     );
@@ -2731,12 +2764,19 @@ fn task3_unregistered_projects_discovered_with_acl_and_merge_rules() {
     }).unwrap();
     assert!(!in_table, "discovery must be read-only");
 
-    // Under the 4-category model, `project:read` sees all active/unregistered projects (no per-project lock).
+    // Explicit project scopes filter unregistered discovery; unrestricted `project:read` sees all active ones.
     let a_listed = db.with_conn(|c| {
         projects::list_projects(c, &a, false).map_err(|_| memobaton_core::store::StoreError::Sqlite("err".into()))
     }).unwrap();
     let a_ids: Vec<&str> = a_listed.iter().map(|p| p.id.as_str()).collect();
-    assert!(a_ids.contains(&"GhostA") && a_ids.contains(&"GhostB") && a_ids.contains(&"Target"), "{a_ids:?}");
+    assert!(a_ids.contains(&"GhostA") && !a_ids.contains(&"GhostB") && !a_ids.contains(&"Target"), "{a_ids:?}");
+
+    let all_reader = actor(&db, "all-reader", &["project:read"]);
+    let all_listed = db.with_conn(|c| {
+        projects::list_projects(c, &all_reader, false).map_err(|_| memobaton_core::store::StoreError::Sqlite("err".into()))
+    }).unwrap();
+    let all_ids: Vec<&str> = all_listed.iter().map(|p| p.id.as_str()).collect();
+    assert!(all_ids.contains(&"GhostA") && all_ids.contains(&"GhostB") && all_ids.contains(&"Target"), "{all_ids:?}");
 
     let src_limited = actor(&db, "src-lim", &["project:GhostA", "project:GhostB", "memory:read"]);
     db.set_token_sources("src-lim", Some(vec![format!("agent:{}", b.id)])).unwrap();
@@ -2745,7 +2785,7 @@ fn task3_unregistered_projects_discovered_with_acl_and_merge_rules() {
         projects::list_projects(c, &src_lim_p, false).map_err(|_| memobaton_core::store::StoreError::Sqlite("err".into()))
     }).unwrap();
     let lim_ids: Vec<&str> = lim_listed.iter().map(|p| p.id.as_str()).collect();
-    assert!(lim_ids.contains(&"GhostB") && lim_ids.contains(&"Target"), "{lim_ids:?}");
+    assert!(lim_ids.contains(&"GhostB") && !lim_ids.contains(&"Target"), "{lim_ids:?}");
 }
 
 #[test]
@@ -3487,4 +3527,75 @@ fn todo_sources_gate_new_agent_tasks_only() {
     assert_eq!(f.open().todo_sources().unwrap(), json!({"agent":false,"voice":true}));
     let other = Fixture::new();
     assert_eq!(other.open().todo_sources().unwrap(), json!({"agent":true,"voice":true}));
+}
+
+#[test]
+fn auto_resolved_report_enforces_explicit_project_scope() {
+    let f = Fixture::new();
+    let db = f.open();
+    let restricted = actor(&db, "only-alpha", &["project:alpha", "project:read", "project:write"]);
+    let unrestricted = actor(&db, "all-proj", &["project:read", "project:write"]);
+
+    // Auto-resolved authorized project succeeds.
+    let ok_res = db.handoff(
+        &restricted,
+        "report",
+        &json!({
+            "workspace_path": "/work/alpha",
+            "session_id": "s-alpha",
+            "turn": { "user": "alpha work" }
+        }),
+    );
+    assert!(ok_res.is_ok(), "authorized auto-resolved alpha should succeed: {ok_res:?}");
+
+    // Auto-resolved unauthorized project MUST be rejected before creating project or material.
+    let deny_res = db.handoff(
+        &restricted,
+        "report",
+        &json!({
+            "workspace_path": "/work/beta",
+            "session_id": "s-beta",
+            "turn": { "user": "beta work" }
+        }),
+    );
+    assert!(
+        matches!(deny_res, Err(HandoffError::Forbidden)),
+        "unauthorized auto-resolved beta must be Forbidden: {deny_res:?}"
+    );
+    let (beta_exists, beta_mats): (bool, i64) = db
+        .with_conn(|c| {
+            let ex: bool = c.query_row(
+                "SELECT EXISTS(SELECT 1 FROM projects WHERE id = 'beta')",
+                [],
+                |r| r.get(0),
+            )?;
+            let cnt: i64 = c.query_row(
+                "SELECT COUNT(*) FROM agent_materials WHERE scope = 'p:beta'",
+                [],
+                |r| r.get(0),
+            )?;
+            Ok((ex, cnt))
+        })
+        .unwrap();
+    assert!(!beta_exists, "beta project must not be created by unauthorized report");
+    assert_eq!(beta_mats, 0, "beta material must not be written by unauthorized report");
+
+    // Unrestricted actor continues to auto-resolve and create beta normally.
+    let all_res = db.handoff(
+        &unrestricted,
+        "report",
+        &json!({
+            "workspace_path": "/work/beta",
+            "session_id": "s-beta-ok",
+            "turn": { "user": "beta allowed" }
+        }),
+    );
+    assert!(all_res.is_ok(), "unrestricted actor should create beta: {all_res:?}");
+    let beta_now: bool = db
+        .with_conn(|c| {
+            c.query_row("SELECT EXISTS(SELECT 1 FROM projects WHERE id = 'beta')", [], |r| r.get(0))
+                .map_err(Into::into)
+        })
+        .unwrap();
+    assert!(beta_now, "unrestricted report should register beta");
 }

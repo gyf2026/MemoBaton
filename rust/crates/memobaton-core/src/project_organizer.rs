@@ -158,6 +158,18 @@ impl ProjectOrganizer {
         project_id: &str,
         force_rebuild: bool,
     ) -> Result<ProjectOrganizeOutcome, String> {
+        self.organize_project_with_coordinator(store, provider, project_id, force_rebuild, None)
+            .await
+    }
+
+    pub async fn organize_project_with_coordinator(
+        &self,
+        store: &Store,
+        provider: &dyn LlmProvider,
+        project_id: &str,
+        force_rebuild: bool,
+        coordinator: Option<&dyn crate::center_organize::OrganizeCoordinator>,
+    ) -> Result<ProjectOrganizeOutcome, String> {
         if store.read_only {
             return Err(StoreError::ReadOnly.to_string());
         }
@@ -246,9 +258,154 @@ impl ProjectOrganizer {
                 .unwrap_or_default()
         );
         let messages = vec![
-            ChatMessage::system(sys_prompt),
+            ChatMessage::system(sys_prompt.clone()),
             ChatMessage::user(user_prompt),
         ];
+
+        let coord_batch_key: Option<String> = if !force_rebuild
+            && coordinator.is_some()
+            && crate::centers::get_group(store).ok().flatten().is_some()
+        {
+            let item_ids: Vec<String> = sent_materials.iter().map(|m| m.id.clone()).collect();
+            use sha2::{Digest, Sha256};
+            let rules_ver = hex::encode(Sha256::digest(sys_prompt.as_bytes()));
+            Some(crate::center_organize::compute_batch_key(
+                "project",
+                pid,
+                &item_ids,
+                &rules_ver,
+            ))
+        } else {
+            None
+        };
+
+        if let (Some(coord), Some(batch_key)) = (coordinator, coord_batch_key.as_deref()) {
+            match coord.check_batch(batch_key, "project", pid).await {
+                crate::center_organize::OrganizeCoordOutcome::ReusedCompleted(result_val) => {
+                    let summary = result_val
+                        .get("summary")
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim();
+                    if !summary.is_empty() {
+                        let overview = result_val
+                            .get("overview")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let progress: Vec<String> = result_val
+                            .get("progress")
+                            .and_then(|v| serde_json::from_value(v.clone()).ok())
+                            .unwrap_or_default();
+                        let decisions: Vec<String> = result_val
+                            .get("decisions")
+                            .and_then(|v| serde_json::from_value(v.clone()).ok())
+                            .unwrap_or_default();
+                        let handoff_context = result_val
+                            .get("handoff_context")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string();
+                        let model_id = result_val
+                            .get("model_id")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("peer-reused")
+                            .to_string();
+                        let max_material_seq =
+                            sent_materials.iter().map(|m| m.rowid).max().unwrap_or(0);
+                        let covered_seq = if effective_rebuild {
+                            max_material_seq
+                        } else {
+                            max_material_seq
+                                .max(existing.as_ref().map(|r| r.covered_seq).unwrap_or(0))
+                        };
+                        let mut covered_ids: BTreeSet<String> = BTreeSet::new();
+                        let mut source_set: BTreeSet<String> = BTreeSet::new();
+                        if !effective_rebuild {
+                            if let Some(prev) = existing.as_ref() {
+                                covered_ids.extend(prev.covered_material_ids.iter().cloned());
+                                source_set.extend(prev.source_set.iter().cloned());
+                            }
+                        }
+                        for m in &sent_materials {
+                            covered_ids.insert(m.id.clone());
+                            source_set.insert(m.source.clone());
+                        }
+                        let covered_ids_json =
+                            serde_json::to_string(&covered_ids.into_iter().collect::<Vec<_>>())
+                                .map_err(|e| e.to_string())?;
+                        let source_set_json =
+                            serde_json::to_string(&source_set.into_iter().collect::<Vec<_>>())
+                                .map_err(|e| e.to_string())?;
+                        let progress_json =
+                            serde_json::to_string(&progress).map_err(|e| e.to_string())?;
+                        let decisions_json =
+                            serde_json::to_string(&decisions).map_err(|e| e.to_string())?;
+                        let now = to_iso(Utc::now());
+                        let conn = open_store_conn(store).map_err(|e| e.to_string())?;
+                        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+                        tx.execute(
+                            "INSERT INTO project_summaries(
+                                scope, project_id, summary, overview, progress_json, decisions_json,
+                                handoff_context, covered_seq, covered_material_ids_json, source_set_json,
+                                model_id, status, last_error, manual_notes, updated_at
+                             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', NULL, '', ?)
+                             ON CONFLICT(scope) DO UPDATE SET
+                                project_id = excluded.project_id,
+                                summary = excluded.summary,
+                                overview = excluded.overview,
+                                progress_json = excluded.progress_json,
+                                decisions_json = excluded.decisions_json,
+                                handoff_context = excluded.handoff_context,
+                                covered_seq = excluded.covered_seq,
+                                covered_material_ids_json = excluded.covered_material_ids_json,
+                                source_set_json = excluded.source_set_json,
+                                model_id = excluded.model_id,
+                                status = 'ready',
+                                last_error = NULL,
+                                updated_at = excluded.updated_at",
+                            params![
+                                scope,
+                                pid,
+                                summary,
+                                overview,
+                                progress_json,
+                                decisions_json,
+                                handoff_context,
+                                covered_seq,
+                                covered_ids_json,
+                                source_set_json,
+                                model_id,
+                                now,
+                            ],
+                        )
+                        .map_err(|e| e.to_string())?;
+                        tx.commit().map_err(|e| e.to_string())?;
+                        return Ok(ProjectOrganizeOutcome {
+                            project_id: pid.to_string(),
+                            scope,
+                            status: "reused_from_peer".to_string(),
+                            covered_seq,
+                            processed_materials: sent_materials.len(),
+                            model_id: Some(model_id),
+                            error: None,
+                        });
+                    }
+                }
+                crate::center_organize::OrganizeCoordOutcome::SkippedInProgress(_) => {
+                    return Ok(ProjectOrganizeOutcome {
+                        project_id: pid.to_string(),
+                        scope,
+                        status: "skipped_in_progress".to_string(),
+                        covered_seq: existing.as_ref().map(|r| r.covered_seq).unwrap_or(0),
+                        processed_materials: 0,
+                        model_id: None,
+                        error: None,
+                    });
+                }
+                crate::center_organize::OrganizeCoordOutcome::RunLocally => {}
+            }
+        }
 
         let (draft, reply) = match crate::llm::chat_and_parse(
             provider,
@@ -317,46 +474,66 @@ impl ProjectOrganizer {
         let decisions_json = serde_json::to_string(&draft.decisions).map_err(|e| e.to_string())?;
         let now = to_iso(Utc::now());
 
-        let conn = open_store_conn(store).map_err(|e| e.to_string())?;
-        let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-        // Never overwrite `manual_notes` on update.
-        tx.execute(
-            "INSERT INTO project_summaries(
-                scope, project_id, summary, overview, progress_json, decisions_json,
-                handoff_context, covered_seq, covered_material_ids_json, source_set_json,
-                model_id, status, last_error, manual_notes, updated_at
-             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', NULL, '', ?)
-             ON CONFLICT(scope) DO UPDATE SET
-                project_id = excluded.project_id,
-                summary = excluded.summary,
-                overview = excluded.overview,
-                progress_json = excluded.progress_json,
-                decisions_json = excluded.decisions_json,
-                handoff_context = excluded.handoff_context,
-                covered_seq = excluded.covered_seq,
-                covered_material_ids_json = excluded.covered_material_ids_json,
-                source_set_json = excluded.source_set_json,
-                model_id = excluded.model_id,
-                status = 'ready',
-                last_error = NULL,
-                updated_at = excluded.updated_at",
-            params![
-                scope,
-                pid,
-                draft.summary,
-                draft.overview,
-                progress_json,
-                decisions_json,
-                draft.handoff_context,
-                covered_seq,
-                covered_ids_json,
-                source_set_json,
-                reply.model,
-                now,
-            ],
-        )
-        .map_err(|e| e.to_string())?;
-        tx.commit().map_err(|e| e.to_string())?;
+        {
+            let conn = open_store_conn(store).map_err(|e| e.to_string())?;
+            let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+            // Never overwrite `manual_notes` on update.
+            tx.execute(
+                "INSERT INTO project_summaries(
+                    scope, project_id, summary, overview, progress_json, decisions_json,
+                    handoff_context, covered_seq, covered_material_ids_json, source_set_json,
+                    model_id, status, last_error, manual_notes, updated_at
+                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready', NULL, '', ?)
+                 ON CONFLICT(scope) DO UPDATE SET
+                    project_id = excluded.project_id,
+                    summary = excluded.summary,
+                    overview = excluded.overview,
+                    progress_json = excluded.progress_json,
+                    decisions_json = excluded.decisions_json,
+                    handoff_context = excluded.handoff_context,
+                    covered_seq = excluded.covered_seq,
+                    covered_material_ids_json = excluded.covered_material_ids_json,
+                    source_set_json = excluded.source_set_json,
+                    model_id = excluded.model_id,
+                    status = 'ready',
+                    last_error = NULL,
+                    updated_at = excluded.updated_at",
+                params![
+                    scope,
+                    pid,
+                    draft.summary,
+                    draft.overview,
+                    progress_json,
+                    decisions_json,
+                    draft.handoff_context,
+                    covered_seq,
+                    covered_ids_json,
+                    source_set_json,
+                    reply.model,
+                    now,
+                ],
+            )
+            .map_err(|e| e.to_string())?;
+            tx.commit().map_err(|e| e.to_string())?;
+        }
+
+        if let (Some(coord), Some(batch_key)) = (coordinator, coord_batch_key.as_deref()) {
+            coord
+                .finish_batch(
+                    batch_key,
+                    "project",
+                    pid,
+                    serde_json::json!({
+                        "summary": draft.summary,
+                        "overview": draft.overview,
+                        "progress": draft.progress,
+                        "decisions": draft.decisions,
+                        "handoff_context": draft.handoff_context,
+                        "model_id": reply.model,
+                    }),
+                )
+                .await;
+        }
 
         Ok(ProjectOrganizeOutcome {
             project_id: pid.to_string(),
@@ -376,6 +553,17 @@ impl ProjectOrganizer {
         provider: &dyn LlmProvider,
         max_projects: usize,
     ) -> Vec<ProjectOrganizeOutcome> {
+        self.organize_all_pending_with_coordinator(store, provider, max_projects, None)
+            .await
+    }
+
+    pub async fn organize_all_pending_with_coordinator(
+        &self,
+        store: &Store,
+        provider: &dyn LlmProvider,
+        max_projects: usize,
+        coordinator: Option<&dyn crate::center_organize::OrganizeCoordinator>,
+    ) -> Vec<ProjectOrganizeOutcome> {
         if max_projects == 0 {
             return Vec::new();
         }
@@ -386,7 +574,10 @@ impl ProjectOrganizer {
         let mut outcomes = Vec::new();
         for pid in pending.into_iter().take(max_projects) {
             let scope = format!("p:{pid}");
-            match self.organize_project(store, provider, &pid, false).await {
+            match self
+                .organize_project_with_coordinator(store, provider, &pid, false, coordinator)
+                .await
+            {
                 Ok(outcome) => outcomes.push(outcome),
                 Err(err) => outcomes.push(ProjectOrganizeOutcome {
                     project_id: pid,

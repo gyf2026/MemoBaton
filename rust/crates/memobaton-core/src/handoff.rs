@@ -288,6 +288,11 @@ impl<'a> Access<'a> {
     }
     fn authorize(&self, tool: &str) -> Result<()> {
         let p = self.principal;
+        if let Some(pid) = self.project_id() {
+            if !p.allows_project(pid) {
+                return Err(Forbidden);
+            }
+        }
         let ok = match tool {
             "memory_history" | "update_memory" | "revert_memory" | "delete_memory"
             | "restore_memory" => p.is_owner() && self.project_id().is_none(),
@@ -665,6 +670,7 @@ impl Store {
                     [id],
                 )?;
             }
+            crate::center_sync::record_tombstone_tx(&tx, "material", id)?;
             tx.execute("DELETE FROM agent_materials WHERE id=?1", [id])?;
         }
 
@@ -1033,6 +1039,9 @@ fn resolve_or_register_report_project(
     }
 
     if let Some(pid) = a.project_id().map(str::to_owned) {
+        if !a.principal.allows_project(&pid) {
+            return Err(Forbidden);
+        }
         let exists: bool = db
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM projects WHERE id=?1)",

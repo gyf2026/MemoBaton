@@ -198,9 +198,8 @@ fn build_recommendations(
     (actions, None)
 }
 
-async fn read_desktop_control_token(state: &AppState) -> Option<String> {
-    let path = state.desktop_control_token_file.as_ref()?;
-    let raw = tokio::fs::read_to_string(path).await.ok()?;
+async fn read_control_token(path: Option<&std::path::Path>) -> Option<String> {
+    let raw = tokio::fs::read_to_string(path?).await.ok()?;
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         None
@@ -209,18 +208,16 @@ async fn read_desktop_control_token(state: &AppState) -> Option<String> {
     }
 }
 
-async fn call_desktop_control(
-    state: &AppState,
+pub(super) async fn call_control_json(
+    base: &str,
+    token_file: &std::path::Path,
     method: reqwest::Method,
     path: &str,
+    body: Option<&Value>,
 ) -> Result<Value, String> {
-    let base = state
-        .desktop_control_url
-        .as_deref()
-        .ok_or_else(|| "当前中心未由桌面宿主托管".to_string())?;
-    let token = read_desktop_control_token(state)
+    let token = read_control_token(Some(token_file))
         .await
-        .ok_or_else(|| "桌面宿主控制凭据不可用".to_string())?;
+        .ok_or_else(|| "宿主控制凭据不可用".to_string())?;
     let url = format!("{}{}", base.trim_end_matches('/'), path);
     let client = reqwest::Client::builder()
         .no_proxy()
@@ -228,22 +225,58 @@ async fn call_desktop_control(
         .timeout(Duration::from_secs(15))
         .build()
         .map_err(|e| e.to_string())?;
-    let resp = client
-        .request(method, &url)
-        .bearer_auth(token)
+    let mut req = client.request(method, &url).bearer_auth(token);
+    if let Some(json_body) = body {
+        req = req.json(json_body);
+    }
+    let resp = req
         .send()
         .await
-        .map_err(|e| format!("无法联系桌面宿主: {e}"))?;
+        .map_err(|e| format!("无法联系宿主控制服务: {e}"))?;
     let status = resp.status();
     let body = resp.json::<Value>().await.unwrap_or_else(|_| json!({}));
     if !status.is_success() {
         let msg = body
             .get("error")
             .and_then(Value::as_str)
-            .unwrap_or("桌面宿主拒绝了更新请求");
+            .unwrap_or("宿主拒绝了控制请求");
         return Err(msg.to_string());
     }
     Ok(body)
+}
+
+pub(super) async fn call_desktop_control_json(
+    state: &AppState,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<&Value>,
+) -> Result<Value, String> {
+    let base = state
+        .desktop_control_url
+        .as_deref()
+        .ok_or_else(|| "当前中心未由桌面宿主托管".to_string())?;
+    let token_file = state
+        .desktop_control_token_file
+        .as_deref()
+        .ok_or_else(|| "桌面宿主控制凭据不可用".to_string())?;
+    call_control_json(base, token_file, method, path, body).await
+}
+
+pub(super) async fn call_capture_control_json(
+    state: &AppState,
+    method: reqwest::Method,
+    path: &str,
+    body: Option<&Value>,
+) -> Result<Value, String> {
+    let base = state
+        .capture_control_url
+        .as_deref()
+        .ok_or_else(|| "当前中心未连接本机录音宿主".to_string())?;
+    let token_file = state
+        .capture_control_token_file
+        .as_deref()
+        .ok_or_else(|| "录音宿主控制凭据不可用".to_string())?;
+    call_control_json(base, token_file, method, path, body).await
 }
 
 async fn fetch_bytes_checked(url: reqwest::Url, max_bytes: usize) -> Result<Vec<u8>, String> {
@@ -364,7 +397,7 @@ pub(super) async fn get_admin_updates_status(
     }
 
     let desktop_status: Option<Value> = if desktop_host_managed(&state) {
-        call_desktop_control(&state, reqwest::Method::GET, "/control/update/status")
+        call_desktop_control_json(&state, reqwest::Method::GET, "/control/update/status", None)
             .await
             .ok()
     } else {
@@ -427,7 +460,7 @@ pub(super) async fn post_admin_updates_check(
 
     // In desktop-managed mode, let the desktop host check once and reuse its verified manifest.
     if desktop_host_managed(&state) {
-        match call_desktop_control(&state, reqwest::Method::POST, "/control/update/check").await {
+        match call_desktop_control_json(&state, reqwest::Method::POST, "/control/update/check", None).await {
             Ok(ds) => {
                 let checked_at = chrono::Utc::now().to_rfc3339();
                 let manifest = extract_desktop_manifest(&ds);
@@ -595,7 +628,7 @@ pub(super) async fn post_admin_updates_install(
                 None,
             );
         }
-        match call_desktop_control(&state, reqwest::Method::POST, "/control/update/install").await {
+        match call_desktop_control_json(&state, reqwest::Method::POST, "/control/update/install", None).await {
             Ok(res) => {
                 let _ = append_audit_log(&state.store, actor, "update.desktop.trigger", "desktop", "ok");
                 let status = res

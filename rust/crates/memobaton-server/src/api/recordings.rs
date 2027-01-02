@@ -1010,6 +1010,83 @@ pub(super) async fn get_segment_audio(
     {
         Ok(Ok(Some(p))) => p,
         Ok(Ok(None)) => {
+            // Stage 3·P0: If segment came from a remote center, fetch ONLY requested bytes on demand.
+            if let Ok(Some(remote_ref)) =
+                memobaton_core::center_sync::lookup_remote_media_for_segment(&state.store, segment_id)
+            {
+                if let Some(remote_audio_id) = remote_ref.remote_audio_id {
+                    let has_range = headers.get(axum::http::header::RANGE).is_some();
+                    let (offset, max_bytes) = headers
+                        .get(axum::http::header::RANGE)
+                        .and_then(|v| v.to_str().ok())
+                        .and_then(|r| r.strip_prefix("bytes="))
+                        .and_then(|r| r.split_once('-'))
+                        .map(|(a, b)| {
+                            let start = a.trim().parse::<u64>().unwrap_or(0);
+                            let end = b.trim().parse::<u64>().ok();
+                            let len = end
+                                .map(|e| e.saturating_sub(start).saturating_add(1) as usize)
+                                .unwrap_or(2 * 1024 * 1024);
+                            (start, len)
+                        })
+                        .unwrap_or((0, 2 * 1024 * 1024));
+                    return match super::centers::fetch_remote_media_range(
+                        &state,
+                        &remote_ref.holder_member_id,
+                        remote_audio_id,
+                        offset,
+                        max_bytes,
+                    )
+                    .await
+                    {
+                        Ok((bytes, total)) => {
+                            let bytes_len = bytes.len() as u64;
+                            let is_full = !has_range && offset == 0 && bytes_len == total;
+                            let status = if is_full {
+                                StatusCode::OK
+                            } else {
+                                StatusCode::PARTIAL_CONTENT
+                            };
+                            let mut resp = (status, bytes).into_response();
+                            let h = resp.headers_mut();
+                            h.insert(
+                                axum::http::header::CONTENT_TYPE,
+                                HeaderValue::from_static("audio/wav"),
+                            );
+                            h.insert(
+                                axum::http::header::ACCEPT_RANGES,
+                                HeaderValue::from_static("bytes"),
+                            );
+                            if let Ok(cl) = HeaderValue::from_str(&bytes_len.to_string()) {
+                                h.insert(axum::http::header::CONTENT_LENGTH, cl);
+                            }
+                            h.insert(
+                                axum::http::header::CACHE_CONTROL,
+                                HeaderValue::from_static("no-store"),
+                            );
+                            h.insert(
+                                axum::http::header::X_CONTENT_TYPE_OPTIONS,
+                                HeaderValue::from_static("nosniff"),
+                            );
+                            if !is_full && bytes_len > 0 {
+                                let end = offset.saturating_add(bytes_len).saturating_sub(1);
+                                if let Ok(cr) =
+                                    HeaderValue::from_str(&format!("bytes {offset}-{end}/{total}"))
+                                {
+                                    h.insert(axum::http::header::CONTENT_RANGE, cr);
+                                }
+                            }
+                            resp
+                        }
+                        Err(_) => json_error(
+                            StatusCode::SERVICE_UNAVAILABLE,
+                            "holder_offline",
+                            "原音所在设备当前离线，上线后可按需回听",
+                            None,
+                        ),
+                    };
+                }
+            }
             return json_error(StatusCode::NOT_FOUND, "not_found", "片段原音不存在", None);
         }
         Ok(Err(e)) => {
@@ -1132,6 +1209,7 @@ pub(super) async fn delete_recording(
 
     match state.store.delete_recording_with_segments(audio_id) {
         Ok(Some(outcome)) => {
+            state.center_wake.notify_one();
             audit_best_effort(
                 &state,
                 &principal.name,

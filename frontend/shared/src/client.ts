@@ -19,7 +19,15 @@ import {
   type BackupListResponse,
   type BackupManifest,
   type BackupVerification,
+  type CenterGroupStatus,
+  type GroupAgentRecord,
+  type GroupAgentsResponse,
+  type TokenSyncPolicy,
+  type CenterInviteCreateResult,
+  type CenterInvitePreview,
+  type CenterMemberRecord,
   type ConnectionOptions,
+  type ParsedCenterInvite,
   type ContextOperation,
   type CoreStatusResponse,
   type CreateProjectInput,
@@ -2420,6 +2428,155 @@ export class MemoBatonClient {
   async installUpdate(target: "web" | "mobile" | "desktop"): Promise<UpdateInstallResponse> {
     return this.requestWriteJson<UpdateInstallResponse>("POST", "/api/admin/updates/install", { target });
   }
+
+  async getCentersStatus(signal?: AbortSignal): Promise<CenterGroupStatus> {
+    return this.requestReadJson<CenterGroupStatus>("/api/admin/centers", signal);
+  }
+
+  async createCenterInvite(input: { base_url?: string; display_name?: string; ttl_secs?: number }): Promise<CenterInviteCreateResult> {
+    return this.requestWriteJson<CenterInviteCreateResult>("POST", "/api/admin/centers/invites", input);
+  }
+
+  async cancelCenterInvite(id: string): Promise<{ ok: boolean; cancelled: boolean }> {
+    return this.requestWriteJson<{ ok: boolean; cancelled: boolean }>(
+      "DELETE",
+      `/api/admin/centers/invites/${encodeURIComponent(id)}`,
+    );
+  }
+
+  async previewCenterInvite(url: string): Promise<CenterInvitePreview> {
+    return this.requestWriteJson<CenterInvitePreview>("POST", "/api/admin/centers/join/preview", { url });
+  }
+
+  async joinCenterGroup(input: { url: string; display_name?: string }): Promise<{ ok: boolean; member: CenterMemberRecord }> {
+    return this.requestWriteJson<{ ok: boolean; member: CenterMemberRecord }>("POST", "/api/admin/centers/join", input);
+  }
+
+  async completeDesktopSetup(
+    input: { mode: "standalone" } | { mode: "remote_only"; url: string },
+  ): Promise<{ ok: boolean; mode: string; remote_url?: string; launch_url?: string; hub_name?: string; instance_id?: string }> {
+    return this.requestWriteJson("POST", "/api/admin/desktop/setup", input);
+  }
+
+  async listGroupAgents(signal?: AbortSignal): Promise<GroupAgentsResponse> {
+    return this.requestReadJson<GroupAgentsResponse>("/api/admin/centers/agents", signal);
+  }
+
+  async updateGroupAgent(
+    agentId: string,
+    patch: {
+      display_name?: string;
+      description?: string;
+      scopes?: string[];
+      allowed_sources?: string[] | null;
+      sync_policy?: TokenSyncPolicy | null;
+      status?: "active" | "paused" | "revoked";
+    },
+  ): Promise<{ ok: boolean; agent: GroupAgentRecord }> {
+    return this.requestWriteJson<{ ok: boolean; agent: GroupAgentRecord }>(
+      "PATCH",
+      `/api/admin/centers/agents/${encodeURIComponent(agentId)}`,
+      patch,
+    );
+  }
+
+  async revokeGroupAgent(agentId: string): Promise<{ ok: boolean }> {
+    return this.requestWriteJson<{ ok: boolean }>(
+      "DELETE",
+      `/api/admin/centers/agents/${encodeURIComponent(agentId)}`,
+    );
+  }
+
+  async revokeGroupAgentAttachment(agentId: string, attachmentId: string): Promise<{ ok: boolean }> {
+    return this.requestWriteJson<{ ok: boolean }>(
+      "DELETE",
+      `/api/admin/centers/agents/${encodeURIComponent(agentId)}/attachments/${encodeURIComponent(attachmentId)}`,
+    );
+  }
+
+  async syncCenterNow(): Promise<{ ok: boolean; results: Array<Record<string, unknown>> }> {
+    return this.requestWriteJson<{ ok: boolean; results: Array<Record<string, unknown>> }>("POST", "/api/admin/centers/sync", {});
+  }
+
+  async updateCenterMemberAddresses(memberId: string, addresses: string[]): Promise<{ ok: boolean; member: CenterMemberRecord }> {
+    return this.requestWriteJson<{ ok: boolean; member: CenterMemberRecord }>(
+      "POST",
+      `/api/admin/centers/members/${encodeURIComponent(memberId)}/addresses`,
+      { addresses },
+    );
+  }
+
+  async removeCenterMember(memberId: string): Promise<{ ok: boolean; removed: boolean }> {
+    return this.requestWriteJson<{ ok: boolean; removed: boolean }>(
+      "DELETE",
+      `/api/admin/centers/members/${encodeURIComponent(memberId)}`,
+    );
+  }
+
+  async setDesktopLanAccess(enabled: boolean): Promise<{ ok: boolean; local_server_lan_enabled?: boolean }> {
+    return this.requestWriteJson<{ ok: boolean; local_server_lan_enabled?: boolean }>(
+      "POST",
+      "/api/admin/network/lan-access",
+      { enabled },
+    );
+  }
+
+  async updateCenterSyncSettings(input: { share_llm_credentials?: boolean; llm_explicitly_disabled?: boolean }): Promise<Record<string, unknown>> {
+    return this.requestWriteJson<Record<string, unknown>>("PUT", "/api/admin/centers/sync-settings", input);
+  }
+
+  async restoreCenterConfigBackup(key?: string): Promise<{ ok: boolean; restored: string[] }> {
+    return this.requestWriteJson<{ ok: boolean; restored: string[] }>("POST", "/api/admin/centers/config/restore", key ? { key } : {});
+  }
+
+  async getAsrDelegate(signal?: AbortSignal): Promise<{ ok: boolean; asr_delegate: { target_member_id?: string | null; fallback_local: boolean; asr_disabled: boolean } }> {
+    return this.requestJson("GET", "/api/admin/centers/asr-delegate", { signal });
+  }
+
+  async updateAsrDelegate(input: { target_member_id?: string | null; fallback_local: boolean; asr_disabled: boolean }): Promise<Record<string, unknown>> {
+    return this.requestWriteJson<Record<string, unknown>>("PUT", "/api/admin/centers/asr-delegate", input);
+  }
+
+  async updateCaptureControlPolicy(allow_remote_control: boolean): Promise<{ ok: boolean; allow_remote_control: boolean }> {
+    return this.requestWriteJson<{ ok: boolean; allow_remote_control: boolean }>(
+      "PUT",
+      "/api/admin/centers/capture-control-policy",
+      { allow_remote_control },
+    );
+  }
+
+  async sendRemoteCaptureControl(memberId: string, action: "start" | "pause" | "stop"): Promise<{ ok: boolean; status: string }> {
+    return this.requestWriteJson<{ ok: boolean; status: string }>(
+      "POST",
+      `/api/admin/centers/members/${encodeURIComponent(memberId)}/capture-control`,
+      { action },
+    );
+  }
+
+  async copyCenterMedia(target_member_id: string, audio_ids: number[]): Promise<{ ok: boolean; results: Array<Record<string, unknown>> }> {
+    return this.requestWriteJson<{ ok: boolean; results: Array<Record<string, unknown>> }>(
+      "POST",
+      "/api/admin/centers/media/copy",
+      { target_member_id, audio_ids },
+    );
+  }
+}
+
+export function parseCenterInviteLink(raw: string): ParsedCenterInvite | null {
+  const trimmed = String(raw || "").trim();
+  const hashIdx = trimmed.indexOf("#");
+  if (hashIdx <= 0) return null;
+  const baseUrl = trimmed.slice(0, hashIdx).trim().replace(/\/+$/, "");
+  const frag = trimmed.slice(hashIdx + 1);
+  if (!frag.startsWith("center-invite=")) return null;
+  if (!backendAddressKind(baseUrl)) return null;
+  const parts = frag.slice("center-invite=".length).split(".");
+  if (parts.length !== 3) return null;
+  const [inviteId, secret, pubHex] = parts.map((s) => s.trim());
+  if (!inviteId || !/^[a-zA-Z0-9-]{1,64}$/.test(inviteId)) return null;
+  if (!secret || !/^[A-Za-z0-9_-]{43}$/.test(secret)) return null;
+  if (!pubHex || !/^[0-9a-fA-F]{64}$/.test(pubHex)) return null;
+  return { baseUrl, inviteId, secret, issuerPubKey: pubHex.toLowerCase() };
 }
 
 /** @deprecated Use MemoBatonClient. */

@@ -292,7 +292,29 @@ export function Transcript(props: Props & { controls?: boolean }) {
     audioId == null || !s.canListTokens ? null : s.client.getTranscriptionFailures(signal),
   );
   const tokens = useSourceLabels(s);
-  if (audioId == null) return <Utterance {...props} />;
+  if (audioId == null) {
+    const segId = parseSegmentNumericId(focus.id);
+    const active = segId != null && listening === segId;
+    const canPlayRemote = s.canPlaySpeech && Boolean(focus.has_audio) && segId != null;
+    return (
+      <>
+        {active && canPlayRemote && (
+          <RecordingControls s={s} hasAudio playbackOnly={{ inline: true, segmentId: segId }} />
+        )}
+        <Utterance
+          {...props}
+          playback={
+            canPlayRemote
+              ? {
+                  active,
+                  toggle: () => listen(active ? undefined : segId),
+                }
+              : undefined
+          }
+        />
+      </>
+    );
+  }
   const failure = failures.data?.items.find((item) => item.audio_id === audioId);
   const items = [
     ...new Map([...prior.items, ...(page.data?.items ?? [])].map((row) => [row.id, row])).values(),

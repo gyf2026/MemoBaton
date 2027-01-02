@@ -91,6 +91,7 @@ pub async fn pair(
         hub_name,
     };
     cfg.local_server_enabled = false;
+    cfg.setup_completed = true;
     cfg.active_target = Some(target.clone());
     cfg.upsert_saved_remote(target.clone());
     cfg.save(&config_path(home))
@@ -170,6 +171,7 @@ pub async fn pair_panel_hub(
         managed_local: false,
         hub_name,
     };
+    cfg.setup_completed = true;
     cfg.active_target = Some(target.clone());
     cfg.upsert_saved_remote(target.clone());
     cfg.save(&config_path(home))

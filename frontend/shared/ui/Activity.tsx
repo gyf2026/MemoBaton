@@ -250,7 +250,7 @@ function SceneResult({ s, m, reload }: { s: Session; m: MemoryItem; reload: () =
   );
 }
 
-type Capture = { source: string; audio_id: number | null; segment_id: number; text?: string; time: string };
+type Capture = { source: string; audio_id: number | null; segment_id: number; text?: string; time: string; has_audio?: boolean };
 
 function Originals({
   s,
@@ -297,7 +297,7 @@ function Originals({
                 audio_id: c.audio_id ?? undefined,
                 time: c.time,
                 text: c.text ?? "",
-                has_audio: c.audio_id != null,
+                has_audio: c.audio_id != null || Boolean(c.has_audio),
               };
               return (
                 <div key={c.segment_id}>

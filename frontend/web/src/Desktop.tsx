@@ -3,6 +3,7 @@ import { useWarmTabs } from "../../shared/ui/warmTabs";
 import { Fragment, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Clock, EyeOff } from "lucide-react";
 import { Agents, Network, type NetworkDone, type NetworkSetup, type AgentHint } from "../../shared/ui/Access";
+import { routes, type Route } from "../../shared/ui/AgentSetup";
 import { lazy } from "react";
 const Devices = lazy(() => import("../../shared/ui/Devices").then((m) => ({ default: m.Devices })));
 import { VoiceSettings } from "../../shared/ui/VoiceSettings";
@@ -82,6 +83,23 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
   const [count, onCount] = useState(0);
   const [modal, open] = useState<"" | "search" | "hidden" | "allHidden">("");
   const [direct, connect] = useState(false);
+  const [pendingAgentIntent, setPendingAgentIntent] = useState<{ route?: Route; agentId?: string } | null>(null);
+  useEffect(() => {
+    if (!s.canListTokens) return;
+    try {
+      const raw = sessionStorage.getItem("memobaton.pending_agent_setup");
+      if (!raw) return;
+      sessionStorage.removeItem("memobaton.pending_agent_setup");
+      const obj = JSON.parse(raw) as { route?: string; agentId?: string };
+      if (obj.route === "cloud" || obj.route === "remote") {
+        setPendingAgentIntent({
+          route: obj.route === "cloud" ? routes[2] : routes[1],
+          agentId: obj.agentId?.trim() || undefined,
+        });
+        connect(true);
+      }
+    } catch {}
+  }, [s.viewId, s.canListTokens]);
   const [message, notice] = useState("");
   const [revision, refresh] = useState(0);
   const [hidden, setHidden] = useState(() => new Set(readList(prefix + "hidden")));
@@ -619,10 +637,17 @@ export default function Desktop({ s, switchTarget }: { s: Session; switchTarget:
               <div className="pageContent" key={current}>
                 {!(visiting && direct) && content(source)}
                 {direct && (
-                  <Agents s={s} {...navigation} onClose={() => {
-                    connect(false);
-                    refresh((v) => v + 1);
-                  }} />
+                  <Agents
+                    s={s}
+                    {...navigation}
+                    initialRoute={pendingAgentIntent?.route}
+                    initialAgentId={pendingAgentIntent?.agentId}
+                    onClose={() => {
+                      connect(false);
+                      setPendingAgentIntent(null);
+                      refresh((v) => v + 1);
+                    }}
+                  />
                 )}
               </div>
             )}

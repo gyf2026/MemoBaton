@@ -68,6 +68,7 @@ impl TranscriptionWorker {
             Some(rt.spawn(async move {
                 let mut sessions = Sessions::default();
                 let mut tails: HashMap<i64, TailCarry> = HashMap::new();
+                let mut delegate_backoff_secs: u64 = 5;
                 while !sf.load(Ordering::SeqCst) {
                     // 1. Flush any held tail that timed out or received a manual flush.
                     let now = Instant::now();
@@ -100,6 +101,7 @@ impl TranscriptionWorker {
                                         tails.insert(src_id, t);
                                     }
                                     if committed > 0 {
+                                        delegate_backoff_secs = 5;
                                         proc_cnt.fetch_add(committed as u64, Ordering::SeqCst);
                                         on_error(None);
                                         on_complete();
@@ -108,6 +110,16 @@ impl TranscriptionWorker {
                                 Err((failed_ids, stage, msg)) => {
                                     if sf.load(Ordering::SeqCst) || ct.is_cancelled() {
                                         break;
+                                    }
+                                    if stage == "asr_unavailable" && msg.starts_with("delegate_offline:") {
+                                        on_error(Some(msg));
+                                        let wait = Duration::from_secs(delegate_backoff_secs);
+                                        delegate_backoff_secs = (delegate_backoff_secs * 2).min(30);
+                                        tokio::select! {
+                                            _ = n.notified() => {}
+                                            _ = tokio::time::sleep(wait) => {}
+                                        }
+                                        continue;
                                     }
                                     let ids = if failed_ids.is_empty() { held_ids } else { failed_ids };
                                     for id in &ids {
@@ -223,6 +235,16 @@ impl TranscriptionWorker {
                                         if sf.load(Ordering::SeqCst) || ct.is_cancelled() {
                                             break;
                                         }
+                                        if stage == "asr_unavailable" && msg.starts_with("delegate_offline:") {
+                                            on_error(Some(msg));
+                                            let wait = Duration::from_secs(delegate_backoff_secs);
+                                            delegate_backoff_secs = (delegate_backoff_secs * 2).min(30);
+                                            tokio::select! {
+                                                _ = n.notified() => {}
+                                                _ = tokio::time::sleep(wait) => {}
+                                            }
+                                            continue;
+                                        }
                                         let ids = if failed_ids.is_empty() { old_ids } else { failed_ids };
                                         for id in &ids {
                                             let _ = store.mark_transcription_failure(*id, &stage);
@@ -269,6 +291,7 @@ impl TranscriptionWorker {
                                     tails.insert(source_id, t);
                                 }
                                 if committed > 0 {
+                                    delegate_backoff_secs = 5;
                                     proc_cnt.fetch_add(committed as u64, Ordering::SeqCst);
                                     on_error(None);
                                     on_complete();
@@ -277,6 +300,19 @@ impl TranscriptionWorker {
                             Err((failed_ids, stage, msg)) => {
                                 if sf.load(Ordering::SeqCst) || ct.is_cancelled() {
                                     break;
+                                }
+                                if stage == "asr_unavailable" && msg.starts_with("delegate_offline:") {
+                                    if let Some(prev) = backup_tail {
+                                        tails.insert(source_id, prev);
+                                    }
+                                    on_error(Some(msg));
+                                    let wait = Duration::from_secs(delegate_backoff_secs);
+                                    delegate_backoff_secs = (delegate_backoff_secs * 2).min(30);
+                                    tokio::select! {
+                                        _ = n.notified() => {}
+                                        _ = tokio::time::sleep(wait) => {}
+                                    }
+                                    continue;
                                 }
                                 // Restore held tail only if none of its clips were marked failed,
                                 // preventing a zombie tail from blocking later batches forever.

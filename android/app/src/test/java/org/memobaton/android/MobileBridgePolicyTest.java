@@ -287,4 +287,42 @@ public final class MobileBridgePolicyTest {
                 MainActivity.stripFragment("https://memobaton-mobile.local/#pair=secretValue123")
         );
     }
+
+    @Test
+    public void centerInviteScanParsingAndRedaction() {
+        String secret = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        String pub = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+        String lan = "http://192.168.1.20:8766/#center-invite=inv-1." + secret + "." + pub;
+        String hash = MainActivity.scanPairingHash(lan);
+        assertTrue(hash.startsWith("#center_invite_url="));
+
+        String https = "https://hub.example.com/#center-invite=inv-2." + secret + "." + pub.toUpperCase(java.util.Locale.ROOT);
+        assertTrue(MainActivity.scanPairingHash(https).startsWith("#center_invite_url="));
+
+        assertEquals("", MainActivity.scanPairingHash("http://evil.example.com/#center-invite=inv-1." + secret + "." + pub));
+        assertEquals("", MainActivity.scanPairingHash("https://hub.example.com/#center-invite=inv-1.short." + pub));
+        assertEquals("", MainActivity.scanPairingHash("https://hub.example.com/#center-invite=inv-1." + secret + ".deadbeef"));
+
+        assertEquals(
+                "https://memobaton-mobile.local/#center_invite_url=[REDACTED]",
+                MainActivity.redactUrlForLog("https://memobaton-mobile.local/" + hash)
+        );
+        assertEquals(
+                "https://hub.example.com/#center-invite=[REDACTED]",
+                MainActivity.redactUrlForLog(https)
+        );
+    }
+
+    @Test
+    public void allowsExternalHubUrlsOnlyForSystemBrowserAndRejectsUnsafeSchemes() {
+        assertTrue(MainActivity.isAllowedExternalHubUrl("https://hub-b.example/#agent-setup=cloud"));
+        assertTrue(MainActivity.isAllowedExternalHubUrl("https://hub-b.ts.net/#agent-setup=remote"));
+        assertTrue(MainActivity.isAllowedExternalHubUrl("http://192.168.1.20:8766/#agent-setup=remote"));
+
+        assertFalse(MainActivity.isAllowedExternalHubUrl("http://evil.example/#agent-setup=cloud"));
+        assertFalse(MainActivity.isAllowedExternalHubUrl("http://127.0.0.1:8766/#agent-setup=remote"));
+        assertFalse(MainActivity.isAllowedExternalHubUrl("javascript:alert(1)"));
+        assertFalse(MainActivity.isAllowedExternalHubUrl("file:///etc/passwd"));
+        assertFalse(MainActivity.isAllowedExternalHubUrl("https://user:pass@hub-b.example/"));
+    }
 }

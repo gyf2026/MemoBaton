@@ -57,6 +57,7 @@ pub enum ControlCommand {
     FlushQueue,
     OpenWeb,
     ShowPanel,
+    SetLanAccess(bool),
     InstallPreparedUpdate,
     Quit,
 }
@@ -102,6 +103,11 @@ struct SelectTargetReq {
 
 #[derive(Debug, Deserialize)]
 struct LocalServerReq {
+    enabled: bool,
+}
+
+#[derive(Debug, Deserialize)]
+struct LanAccessReq {
     enabled: bool,
 }
 
@@ -203,6 +209,9 @@ pub fn build_control_router(state: ControlState) -> Router {
         .route("/control/pair", post(handle_pair))
         .route("/control/target/select", post(handle_select_target))
         .route("/control/local-server", post(handle_local_server))
+        .route("/control/lan-access", post(handle_lan_access))
+        .route("/control/setup-complete", post(handle_setup_complete))
+        .route("/control/remote-only", post(handle_remote_only))
         .route("/control/voice/start", post(handle_voice_start))
         .route("/control/voice/finish", post(handle_voice_finish))
         .route("/control/reload-target", post(handle_reload_target))
@@ -280,6 +289,8 @@ async fn handle_status(State(st): State<ControlState>, headers: HeaderMap) -> Re
                 "platform": st.platform_name,
                 "headless": st.headless,
                 "web_url": web_url,
+                "local_server_lan_enabled": cfg.local_server_lan_enabled,
+                "setup_completed": cfg.setup_completed,
                 "capture_error": capture_error,
                 "active_reachability": active_reachability,
                 "snapshot": snap,
@@ -385,11 +396,14 @@ async fn handle_pair(
             .into_response();
     }
     match crate::shortcuts::pair_panel_hub(&st.home, st.secrets.as_ref(), url, None).await {
-        Ok(_target) => {
+        Ok(target) => {
             let _ = st.cmd_tx.send(ControlCommand::ReloadTarget).await;
             Json(json!({
                 "ok": true,
                 "kind": "remote",
+                "server_url": target.server_url,
+                "instance_id": target.instance_id,
+                "hub_name": target.hub_name,
                 "message": "已授权并保存远程记忆中心"
             }))
             .into_response()
@@ -449,6 +463,94 @@ async fn handle_local_server(
     };
     let _ = st.cmd_tx.send(cmd).await;
     (StatusCode::ACCEPTED, Json(json!({ "ok": true }))).into_response()
+}
+
+async fn handle_lan_access(
+    State(st): State<ControlState>,
+    headers: HeaderMap,
+    Json(body): Json<LanAccessReq>,
+) -> Response {
+    if !authorized(&headers, &st.token) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let _ = st.cmd_tx.send(ControlCommand::SetLanAccess(body.enabled)).await;
+    (
+        StatusCode::ACCEPTED,
+        Json(json!({ "ok": true, "local_server_lan_enabled": body.enabled })),
+    )
+        .into_response()
+}
+
+async fn handle_setup_complete(State(st): State<ControlState>, headers: HeaderMap) -> Response {
+    if !authorized(&headers, &st.token) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    match crate::update_config_flag(&st.home, st.port, |c| c.setup_completed = true) {
+        Ok(_) => Json(json!({ "ok": true, "setup_completed": true })).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": e.to_string() })),
+        )
+            .into_response(),
+    }
+}
+
+async fn handle_remote_only(
+    State(st): State<ControlState>,
+    headers: HeaderMap,
+    Json(body): Json<PairReq>,
+) -> Response {
+    if !authorized(&headers, &st.token) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    let url = body.url.trim();
+    if url.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "请输入远程记忆中心的授权链接" })),
+        )
+            .into_response();
+    }
+    let target = match crate::shortcuts::pair_panel_hub(&st.home, st.secrets.as_ref(), url, None).await {
+        Ok(t) => t,
+        Err(e) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "ok": false, "error": e })),
+            )
+                .into_response();
+        }
+    };
+    if let Err(e) = crate::update_config_flag(&st.home, st.port, |cfg| {
+        cfg.local_server_enabled = false;
+        cfg.setup_completed = true;
+        cfg.active_target = Some(target.clone());
+        cfg.last_remote = Some(target.clone());
+    }) {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "ok": false, "error": e.to_string() })),
+        )
+            .into_response();
+    }
+    let launch_url =
+        crate::build_console_open_url(&target.server_url, Some(&target), st.secrets.as_ref(), false).await;
+    *st.active_web_url.lock().unwrap() = target.server_url.clone();
+    // Flush the HTTP reply back through the local server before stopping it.
+    let tx = st.cmd_tx.clone();
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        let _ = tx.send(ControlCommand::ModeRemote).await;
+    });
+    Json(json!({
+        "ok": true,
+        "mode": "remote_only",
+        "server_url": target.server_url,
+        "launch_url": launch_url,
+        "instance_id": target.instance_id,
+        "hub_name": target.hub_name,
+    }))
+    .into_response()
 }
 
 async fn handle_voice_start(State(st): State<ControlState>, headers: HeaderMap) -> Response {

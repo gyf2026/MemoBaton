@@ -39,6 +39,7 @@ pub(super) async fn get_admin_tokens(State(state): State<Arc<AppState>>, headers
                     let mut val = serde_json::to_value(t).unwrap_or_else(|_| json!({}));
                     val["sync_policy"] =
                         crate::policy::token_sync_summary(&state.store, id, &global);
+                    val["paused"] = json!(state.store.is_token_paused(id).unwrap_or(false));
                     val
                 })
                 .collect();
@@ -65,6 +66,8 @@ pub(super) struct CreateTokenBody {
     sources: Option<Vec<String>>,
     #[serde(default)]
     sync_policy: Option<crate::policy::TokenSyncPolicy>,
+    #[serde(default)]
+    agent_id: Option<String>,
 }
 
 pub(crate) fn agent_preset(_state: &AppState, _issuer: &Principal, usage: &str) -> Result<Vec<String>, Response> {
@@ -118,11 +121,66 @@ pub(super) async fn post_admin_tokens(
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .collect();
+    let mut display_name = body.display_name.trim().to_string();
+    let mut requested_sources = body.sources;
+    let mut sync_policy = body.sync_policy;
+    let requested_agent_id = body
+        .agent_id
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToString::to_string);
+
+    // If explicitly attaching to an existing group Agent, inherit its authoritative shared policy
+    // so the minted token, API response, and runtime enforcement always match.
+    if let Some(ref aid) = requested_agent_id {
+        if memobaton_core::centers::get_group(&state.store)
+            .ok()
+            .flatten()
+            .is_some()
+        {
+            if body.agent_usage.is_some() {
+                return json_error(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_input",
+                    "复用已有 Agent 身份时不支持同时指定权限预设",
+                    None,
+                );
+            }
+            match memobaton_core::center_agents::get_group_agent(&state.store, aid) {
+                Ok(Some(agent)) => {
+                    if agent.status == "revoked" {
+                        return json_error(
+                            StatusCode::CONFLICT,
+                            "agent_revoked",
+                            "该 Agent 授权已解除，不能新增接入点",
+                            None,
+                        );
+                    }
+                    scopes = agent.scopes;
+                    requested_sources = agent.allowed_sources;
+                    if display_name.is_empty() {
+                        display_name = agent.display_name;
+                    }
+                    sync_policy = agent
+                        .sync_policy
+                        .and_then(|sp_val| serde_json::from_value(sp_val).ok());
+                }
+                Ok(None) => {
+                    return json_error(StatusCode::NOT_FOUND, "not_found", "未找到指定的组内 Agent", None);
+                }
+                Err(e) => {
+                    return json_error(StatusCode::INTERNAL_SERVER_ERROR, "server_error", &e.to_string(), None);
+                }
+            }
+        }
+    }
+
     // A preset is an alternative to caller-supplied scopes. Old servers reject
     // the empty scope list instead of silently issuing a narrower grant.
     let mut via = "admin-api";
     if let Some(usage) = body.agent_usage.as_deref() {
-        if !scopes.is_empty() || body.sources.is_some() || issuer.allowed_sources.is_some() {
+        if !scopes.is_empty() || requested_sources.is_some() || issuer.allowed_sources.is_some() {
             return json_error(StatusCode::BAD_REQUEST, "invalid_input", "预设不接受额外范围", None);
         }
         scopes = match agent_preset(&state, &issuer, usage) {
@@ -149,7 +207,6 @@ pub(super) async fn post_admin_tokens(
             None,
         );
     }
-    let mut sync_policy = body.sync_policy;
     if let Some(sp) = sync_policy.as_mut() {
         sp.normalize();
         if !sp.valid() {
@@ -161,7 +218,7 @@ pub(super) async fn post_admin_tokens(
             );
         }
     }
-    let allowed_sources = normalize_allowed_sources(body.sources);
+    let allowed_sources = normalize_allowed_sources(requested_sources);
     let scope_refs: Vec<&str> = scopes.iter().map(String::as_str).collect();
     let raw = mint_token();
     match state.store.create_token_with_sources(
@@ -170,7 +227,7 @@ pub(super) async fn post_admin_tokens(
         &scope_refs,
         body.client.trim(),
         via,
-        body.display_name.trim(),
+        &display_name,
         allowed_sources.clone(),
     ) {
         Ok(token_id) => {
@@ -185,6 +242,28 @@ pub(super) async fn post_admin_tokens(
             } else {
                 None
             };
+            let attached = if !non_agent {
+                let local_name = super::hub_name(&state).unwrap_or_else(|| "MemoBaton".to_string());
+                match memobaton_core::center_agents::attach_local_token_to_agent(
+                    &state.store,
+                    &state.instance_id,
+                    &local_name,
+                    token_id,
+                    requested_agent_id.as_deref(),
+                ) {
+                    Ok(res) => {
+                        if res.is_some() {
+                            super::centers::bump_center_state(&state, "agent.attach");
+                        }
+                        res
+                    }
+                    Err(e) => {
+                        return json_error(StatusCode::BAD_REQUEST, "invalid_input", &e.to_string(), None);
+                    }
+                }
+            } else {
+                None
+            };
             audit_best_effort(&state, "owner", "token.create", name, "");
             let mut resp = json!({
                 "ok": true,
@@ -195,6 +274,10 @@ pub(super) async fn post_admin_tokens(
             });
             if let Some(sp) = saved_policy {
                 resp["sync_policy"] = sp;
+            }
+            if let Some((aid, att_id)) = attached {
+                resp["agent_id"] = json!(aid);
+                resp["attachment_id"] = json!(att_id);
             }
             Json(resp).into_response()
         }
@@ -251,6 +334,8 @@ pub(super) async fn post_admin_tokens_revoke(
     match state.store.revoke_token_id(name) {
         Ok(Some(id)) => {
             crate::oauth::forget_identity(&state, id);
+            let _ = memobaton_core::center_agents::sync_local_token_revoke_to_group(&state.store, id);
+            super::centers::bump_center_state(&state, "agent.revoke");
             audit_best_effort(&state, "owner", "token.revoke", name, "");
             Json(json!({ "ok": true, "name": name })).into_response()
         }
@@ -433,11 +518,20 @@ pub(super) async fn patch_admin_token(
         state.effective_require_token(),
     ) {
         Ok(Some(token)) => {
-            if let Some(sp) = sync_policy {
-                if let Err(err) = crate::policy::save_token_policy(&state.store, token.id, sp) {
-                    return json_error(StatusCode::BAD_REQUEST, "invalid_input", &err, None);
+            let sp_val = if let Some(sp) = sync_policy {
+                match crate::policy::save_token_policy(&state.store, token.id, sp) {
+                    Ok(saved) => serde_json::to_value(saved).ok(),
+                    Err(err) => return json_error(StatusCode::BAD_REQUEST, "invalid_input", &err, None),
                 }
-            }
+            } else {
+                None
+            };
+            let _ = memobaton_core::center_agents::sync_local_token_edit_to_group(
+                &state.store,
+                token.id,
+                sp_val,
+            );
+            super::centers::bump_center_state(&state, "agent.update");
             let global = crate::policy::load_global_policy(&state.store)
                 .map(|(_, p)| p)
                 .unwrap_or_default();
@@ -446,6 +540,7 @@ pub(super) async fn patch_admin_token(
             let mut token_val = serde_json::to_value(token).unwrap_or_else(|_| json!({}));
             token_val["sync_policy"] =
                 crate::policy::token_sync_summary(&state.store, token_id, &global);
+            token_val["paused"] = json!(state.store.is_token_paused(token_id).unwrap_or(false));
             audit_best_effort(&state, &principal.name, "token.update", &token_name, "");
             Json(json!({ "token": token_val })).into_response()
         }
@@ -496,6 +591,72 @@ pub(super) async fn get_admin_connection_options(
         return resp;
     }
     let issuers = crate::oauth::issuers(&state);
+    let mut group_centers = Vec::new();
+    let local_public_urls = super::centers::local_public_urls(&state);
+    let classify_url = |raw: &str, public_urls: &[String]| -> &'static str {
+        let clean = raw.trim().trim_end_matches('/');
+        if let Ok(u) = reqwest::Url::parse(clean) {
+            let h = u.host_str().unwrap_or("");
+            if memobaton_core::llm::is_loopback_host(h) {
+                "loopback"
+            } else if u.scheme() == "https" {
+                if h.ends_with(".ts.net") {
+                    if public_urls.iter().any(|p| p.trim_end_matches('/') == clean) {
+                        "tailscale_funnel"
+                    } else {
+                        "tailscale_private"
+                    }
+                } else {
+                    "public_https"
+                }
+            } else {
+                "lan_http"
+            }
+        } else {
+            "unknown"
+        }
+    };
+    let local_urls: Vec<serde_json::Value> = {
+        let mut urls = vec![format!("http://127.0.0.1:{}", state.port)];
+        for u in state.effective_advertised_urls() {
+            if !urls.contains(&u) {
+                urls.push(u);
+            }
+        }
+        urls.into_iter()
+            .map(|u| json!({ "url": u, "kind": classify_url(&u, &local_public_urls) }))
+            .collect()
+    };
+    group_centers.push(json!({
+        "instance_id": state.instance_id,
+        "display_name": super::hub_name(&state).unwrap_or_else(|| "MemoBaton".to_string()),
+        "is_local": true,
+        "online": true,
+        "addresses": local_urls,
+    }));
+    for m in memobaton_core::centers::list_active_members(&state.store).unwrap_or_default() {
+        // Never leak another center's loopback URL to Agent setup (V5).
+        let peer_pub = m.public_urls;
+        let peer_urls: Vec<serde_json::Value> = m
+            .addresses
+            .into_iter()
+            .filter(|u| !m.rejected_addresses.contains(u))
+            .filter(|u| classify_url(u, &peer_pub) != "loopback")
+            .map(|u| {
+                let kind = classify_url(&u, &peer_pub);
+                json!({ "url": u, "kind": kind })
+            })
+            .collect();
+        group_centers.push(json!({
+            "member_id": m.member_id,
+            "instance_id": m.instance_id,
+            "display_name": m.display_name,
+            "is_local": false,
+            "online": m.consecutive_failures == 0 && m.last_exchange_at.is_some(),
+            "last_seen_at": m.last_seen_at,
+            "addresses": peer_urls,
+        }));
+    }
     Json(json!({
         "clients": crate::connect::supported_clients(),
         "agent_access": state.store.agent_access_enabled().unwrap_or(false),
@@ -504,6 +665,9 @@ pub(super) async fn get_admin_connection_options(
         "skill_http": state.plugins.is_enabled("skill_api"),
         "oauth": !issuers.is_empty(),
         "oauth_issuers": issuers,
+        "center_group_joined": memobaton_core::centers::get_group(&state.store).ok().flatten().is_some()
+            && !memobaton_core::centers::is_detached_backup_copy(&state.store),
+        "group_centers": group_centers,
         "scopes": [
             "project:read",
             "project:write",

@@ -117,10 +117,18 @@ impl Default for RecordingPolicy {
     }
 }
 
+fn default_setup_completed() -> bool {
+    true
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopConfig {
     pub format: u32,
     pub local_server_enabled: bool,
+    #[serde(default)]
+    pub local_server_lan_enabled: bool,
+    #[serde(default = "default_setup_completed")]
+    pub setup_completed: bool,
     pub local_server_port: u16,
     pub local_data_dir: PathBuf,
     pub recording_enabled: bool,
@@ -138,6 +146,8 @@ impl DesktopConfig {
         Self {
             format: 1,
             local_server_enabled: true,
+            local_server_lan_enabled: false,
+            setup_completed: false,
             local_server_port,
             local_data_dir: base_dir.join("server-data"),
             recording_enabled: false,
@@ -402,9 +412,63 @@ mod tests {
             }
         });
         let loaded: DesktopConfig = serde_json::from_value(legacy).unwrap();
+        assert!(!loaded.local_server_lan_enabled);
         let remotes = loaded.all_saved_remotes();
         assert_eq!(remotes.len(), 2);
         assert_eq!(remotes[0].instance_id, "inst-2");
         assert_eq!(remotes[1].instance_id, "inst-1");
+
+        let lan_cfg = crate::server::LocalServerConfig {
+            binary_path: PathBuf::from("memobaton-server"),
+            data_dir: PathBuf::from("/tmp/mb"),
+            host: "0.0.0.0".into(),
+            port: 8766,
+            require_token: true,
+            web_dir: None,
+            desktop_control_url: None,
+            desktop_control_token_file: None,
+        };
+        assert_eq!(lan_cfg.url(), "http://127.0.0.1:8766");
+    }
+
+    #[test]
+    fn setup_completed_lifecycle_defaults_and_persists() {
+        // Fresh installs start uncompleted.
+        let mut fresh = DesktopConfig::new(PathBuf::from("/tmp/mb-fresh"), 8766);
+        assert!(!fresh.setup_completed);
+
+        // Existing upgraded desktop.json without setup_completed defaults to true.
+        let legacy = serde_json::json!({
+            "format": 1,
+            "local_server_enabled": true,
+            "local_server_port": 8766,
+            "local_data_dir": "/tmp/mb-old/server-data",
+            "recording_enabled": false,
+            "autostart_enabled": false,
+            "active_target": null,
+            "recording": {
+                "chunk_seconds": 30,
+                "max_queue_bytes": 1024,
+                "auto_upload": true,
+                "preferred_mic_device": null
+            }
+        });
+        let upgraded: DesktopConfig = serde_json::from_value(legacy).unwrap();
+        assert!(upgraded.setup_completed);
+
+        // Remote-only selection persists across save/load.
+        let r = remote("https://hub.example", "inst-r", "sha256:abcd", "hub-r");
+        fresh.setup_completed = true;
+        fresh.local_server_enabled = false;
+        fresh.active_target = Some(r.clone());
+        fresh.upsert_saved_remote(r);
+        let dir = std::env::temp_dir().join(format!("memobaton-cfg-test-{}", std::process::id()));
+        let path = dir.join("desktop.json");
+        fresh.save(&path).unwrap();
+        let reloaded = DesktopConfig::load(&path).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(reloaded.setup_completed);
+        assert!(!reloaded.local_server_enabled);
+        assert_eq!(reloaded.active_target.as_ref().map(|t| t.instance_id.as_str()), Some("inst-r"));
     }
 }

@@ -223,6 +223,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .build()?;
     rt.block_on(async move {
         let state = AppState::new(&cfg)?;
+        memobaton_server::api::centers::spawn_center_worker(state.clone());
         let router = build_router_with_mobile(state.clone(), mobile_dir);
 
         let addr: SocketAddr = format!("{}:{}", cfg.host, cfg.port).parse()?;

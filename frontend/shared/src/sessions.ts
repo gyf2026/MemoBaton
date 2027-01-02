@@ -49,6 +49,9 @@ export function isAgentGrant(t: { scopes: string[]; client?: string | null; via?
   return (
     !t.scopes.includes("owner") &&
     !t.scopes.includes("device:management") &&
+    !t.scopes.includes("center:exchange") &&
+    t.client !== "center-member" &&
+    !t.via?.startsWith("center") &&
     // An owner-created Agent can have any client label, including the console label.
     (t.client !== "desktop-console" || t.via === "admin-api" || t.via === "agent-preset-v1") &&
     !t.via?.startsWith("pair-link:") &&

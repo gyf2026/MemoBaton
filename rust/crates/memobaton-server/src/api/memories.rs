@@ -220,9 +220,16 @@ pub(super) async fn get_segments(
                 .store
                 .spanned_audio_ids_for_segments(&seg_ids)
                 .unwrap_or_default();
+            let remote_holders =
+                memobaton_core::center_sync::remote_media_holder_map(&state.store, &seg_ids)
+                    .unwrap_or_default();
             // History is only attached to already-authorized recording detail rows.
             let items: Vec<_> = items.into_iter().map(|seg| {
                 let mut item = json!(&seg);
+                if let Some(holder) = remote_holders.get(&seg.id) {
+                    item["remote_audio"] = json!(true);
+                    item["audio_holder_member_id"] = json!(holder);
+                }
                 if let Some(ids) = spans.get(&seg.id) {
                     if ids.len() > 1 {
                         item["spanned_audio_ids"] = json!(ids);
@@ -672,7 +679,10 @@ pub(super) async fn patch_memory(
         return json_error(StatusCode::BAD_REQUEST, "invalid_input", "请求体必须是 JSON 对象", None);
     }
     match state.store.handoff(&principal, "update_memory", &body) {
-        Ok(val) => Json(val).into_response(),
+        Ok(val) => {
+            state.center_wake.notify_one();
+            Json(val).into_response()
+        }
         Err(err) => map_handoff_error(err),
     }
 }
@@ -719,6 +729,7 @@ pub(super) async fn delete_memory(
     if permanent {
         return match state.store.purge_memory_permanently(num_id) {
             Ok(Some(outcome)) => {
+                state.center_wake.notify_one();
                 audit_best_effort(&state, &principal.name, "memory.purge", &norm, "");
                 Json(outcome).into_response()
             }
@@ -868,6 +879,7 @@ pub(super) async fn patch_segment(
             body.expected.as_ref().map(|e|(e.text.as_str(),e.speaker_label.as_deref().unwrap_or_default(),e.speaker_confirmed)))
     {
         Ok(Some((segment, edit_id))) => {
+            state.center_wake.notify_one();
             state.organizer.notify_new_segments();
             state.semantic.spawn_background_index(Arc::clone(&state.store), 8);
             audit_best_effort(

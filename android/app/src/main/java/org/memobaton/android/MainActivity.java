@@ -79,9 +79,9 @@ public final class MainActivity extends Activity {
     private static final String PREF_MIC_REQUESTED = "mic_permission_requested";
     private static final int MAX_PROXY_RESPONSE_BYTES = 4 * 1024 * 1024;
     private static final Pattern PAIRING_PARAM_REDACT_PATTERN =
-            Pattern.compile("([?&#])(pair_url|pair|token|code|secret)=[^&\\s#]*", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("([?&#])(pair_url|pair|center_invite_url|center-invite|token|code|secret)=[^&\\s#]*", Pattern.CASE_INSENSITIVE);
     private static final Pattern ENCODED_PAIRING_PARAM_REDACT_PATTERN =
-            Pattern.compile("(%3f|%26|%23)(pair_url|pair|token|code|secret)%3d(?:(?!%26|%23)[^&\\s#])*", Pattern.CASE_INSENSITIVE);
+            Pattern.compile("(%3f|%26|%23)(pair_url|pair|center_invite_url|center-invite|token|code|secret)%3d(?:(?!%26|%23)[^&\\s#])*", Pattern.CASE_INSENSITIVE);
     private static final Set<String> ALLOWED_PROXY_HEADERS = new java.util.HashSet<>(java.util.Arrays.asList(
             "authorization",
             "x-memobaton-admin",
@@ -195,7 +195,13 @@ public final class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 // A JavascriptInterface is injected into every frame. Never load remote HTML.
-                return !request.isForMainFrame() || !isMobileAssetUri(request.getUrl());
+                Uri uri = request == null ? null : request.getUrl();
+                if (request != null && request.isForMainFrame() && !isMobileAssetUri(uri)
+                        && uri != null && isAllowedExternalHubUrl(uri.toString())) {
+                    openInSystemBrowser(uri);
+                    return true;
+                }
+                return request == null || !request.isForMainFrame() || !isMobileAssetUri(uri);
             }
 
             @Override
@@ -375,7 +381,10 @@ public final class MainActivity extends Activity {
         if (data == null) {
             return "";
         }
-        return pairingHash(extractPairingFromIntentUri(data.toString()));
+        String raw = data.toString();
+        String pair = pairingHash(extractPairingFromIntentUri(raw));
+        if (!pair.isEmpty()) return pair;
+        return centerInviteHash(parseHttpCenterInviteUrl(raw));
     }
 
     static String pairingHash(PairingIntentData parsed) {
@@ -403,7 +412,52 @@ public final class MainActivity extends Activity {
 
     static String scanPairingHash(String code) {
         PairingIntentData custom = extractPairingFromIntentUri(code);
-        return pairingHash(custom != null ? custom : parseHttpPairingUrl(code));
+        String pair = pairingHash(custom != null ? custom : parseHttpPairingUrl(code));
+        if (!pair.isEmpty()) return pair;
+        return centerInviteHash(parseHttpCenterInviteUrl(code));
+    }
+
+    static String centerInviteHash(String cleanUrl) {
+        if (cleanUrl == null || cleanUrl.isEmpty()) return "";
+        try {
+            return "#center_invite_url=" + URLEncoder.encode(cleanUrl, "UTF-8");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    static String parseHttpCenterInviteUrl(String candidate) {
+        if (candidate == null || candidate.length() > 8192) return "";
+        try {
+            String trimmed = candidate.trim();
+            URI parsed = URI.create(trimmed);
+            String scheme = parsed.getScheme();
+            if (scheme == null || (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme))) {
+                return "";
+            }
+            if (parsed.getHost() == null || parsed.getUserInfo() != null || parsed.getRawQuery() != null) return "";
+            String fragment = parsed.getRawFragment();
+            String val = getRawQueryParam(fragment, "center-invite");
+            if (val == null || val.trim().isEmpty()) return "";
+            String[] parts = val.trim().split("\\.");
+            if (parts.length != 3) return "";
+            String inviteId = parts[0];
+            String secret = parts[1];
+            String pubHex = parts[2];
+            if (inviteId.isEmpty() || secret.length() < 32 || pubHex.length() != 64) return "";
+            for (int i = 0; i < pubHex.length(); i++) {
+                char c = pubHex.charAt(i);
+                boolean isHex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+                if (!isHex) return "";
+            }
+            int hashIdx = trimmed.indexOf('#');
+            if (hashIdx <= 0) return "";
+            String base = trimmed.substring(0, hashIdx).trim().replaceAll("/+$", "");
+            if (normalizedOrigin(base) == null || !isAllowedPairingOrProbeTargetUrl(base)) return "";
+            return base + "/#center-invite=" + inviteId + "." + secret + "." + pubHex.toLowerCase(java.util.Locale.ROOT);
+        } catch (Exception e) {
+            return "";
+        }
     }
 
     static PairingIntentData extractPairingFromIntentUri(String rawUri) {
@@ -684,6 +738,25 @@ public final class MainActivity extends Activity {
             return "http".equals(lowerScheme) && (isLoopbackHost(host) || isLanHost(host));
         } catch (Exception e) {
             return false;
+        }
+    }
+
+    static boolean isAllowedExternalHubUrl(String urlStr) {
+        if (!isAllowedPairingOrProbeTargetUrl(urlStr)) return false;
+        try {
+            URI uri = URI.create(urlStr.trim());
+            return !isLoopbackHost(uri.getHost());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void openInSystemBrowser(Uri uri) {
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+            intent.addCategory(Intent.CATEGORY_BROWSABLE);
+            startActivity(intent);
+        } catch (android.content.ActivityNotFoundException | SecurityException ignored) {
         }
     }
 

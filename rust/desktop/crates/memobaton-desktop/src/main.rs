@@ -329,11 +329,16 @@ async fn start_local_server_and_web_host(
     let server_bin = locate_server_binary(server_bin_override).ok_or(
         "memobaton-server binary not found (set --server-bin or bundle next to memobaton-desktop)",
     )?;
+    let bind_host = if cfg.local_server_lan_enabled {
+        "0.0.0.0"
+    } else {
+        "127.0.0.1"
+    };
     let srv_status = controller
         .start_local_server(LocalServerConfig {
             binary_path: server_bin,
             data_dir: cfg.local_data_dir.clone(),
-            host: "127.0.0.1".to_string(),
+            host: bind_host.to_string(),
             port,
             require_token: true,
             web_dir: web_dir.clone(),
@@ -1431,6 +1436,34 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                                 if let Err(e) = platform::show_panel_window(&panel_url) {
                                     tracing::warn!(error = %e, "panel window unavailable; opening in browser");
                                     let _ = platform::open_in_browser(&panel_url);
+                                }
+                            }
+                        }
+                        ControlCommand::SetLanAccess(enabled) => {
+                            if let Ok((_lock, mut latest_cfg)) = locked_config(&home, port) {
+                                latest_cfg.local_server_lan_enabled = enabled;
+                                if let Err(error) = latest_cfg.save(&config_path(&home)) {
+                                    tracing::warn!(%error, "failed saving local_server_lan_enabled");
+                                } else if controller.is_local_server_running() {
+                                    match start_local_server_and_web_host(
+                                        &controller,
+                                        &latest_cfg,
+                                        cli.server_bin.as_deref(),
+                                        web_dir.clone(),
+                                        port,
+                                        web_port,
+                                        Some(control_url.clone()),
+                                        Some(control_token_file.clone()),
+                                    )
+                                    .await
+                                    {
+                                        Ok(url) => {
+                                            *active_web_url.lock().unwrap() = url;
+                                        }
+                                        Err(e) => {
+                                            tracing::warn!(error = %e, "failed restarting local server after LAN toggle");
+                                        }
+                                    }
                                 }
                             }
                         }

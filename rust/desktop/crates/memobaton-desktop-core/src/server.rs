@@ -39,7 +39,12 @@ pub struct LocalServerConfig {
 
 impl LocalServerConfig {
     pub fn url(&self) -> String {
-        format!("http://{}:{}", self.host, self.port)
+        let host = if self.host == "0.0.0.0" {
+            "127.0.0.1"
+        } else {
+            self.host.as_str()
+        };
+        format!("http://{host}:{}", self.port)
     }
 }
 

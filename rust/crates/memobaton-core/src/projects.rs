@@ -145,16 +145,18 @@ pub fn ensure_project_schema(conn: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
-fn can_read_project(principal: &Principal, _project_id: &str) -> bool {
-    principal.can_read_projects()
+fn can_read_project(principal: &Principal, project_id: &str) -> bool {
+    principal.can_read_projects() && principal.allows_project(project_id)
 }
 
-fn can_write_project(principal: &Principal, _project_id: &str) -> bool {
-    principal.can_write_projects()
+fn can_write_project(principal: &Principal, project_id: &str) -> bool {
+    principal.can_write_projects() && principal.allows_project(project_id)
 }
 
-fn can_merge_projects(principal: &Principal, _src_id: &str, _dst_id: &str) -> bool {
+fn can_merge_projects(principal: &Principal, src_id: &str, dst_id: &str) -> bool {
     principal.can_write_projects()
+        && principal.allows_project(src_id)
+        && principal.allows_project(dst_id)
 }
 
 fn invalidate_project_summary(conn: &Connection, scope: &str, now: &str) -> rusqlite::Result<()> {

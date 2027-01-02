@@ -128,6 +128,7 @@ pub(super) async fn delete_profile_fact(
     }
     match profile::delete_profile_fact(&state.store, id, Some(&principal)) {
         Ok(true) => {
+            state.center_wake.notify_one();
             audit_best_effort(
                 &state,
                 &principal.name,

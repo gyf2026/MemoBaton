@@ -37,14 +37,15 @@ export function RecordingControls({
   onRetranscribed,
 }: {
   s: Session;
-  audioId: number;
   hasAudio?: boolean;
 } & (
   | {
+      audioId?: number;
       playbackOnly: { start?: number | null; inline?: boolean; segmentId?: number };
       onDeleted?: never;
     }
   | {
+      audioId: number;
       playbackOnly?: never;
       onDeleted: (audioId: number, deletedSegments: number, missingFile: boolean) => void;
     }
@@ -67,7 +68,7 @@ export function RecordingControls({
   if (!s.canPlaySpeech) return <small>{ui("当前授权仅可查看转写文字，无法回听原音。", "Transcript access only. Audio playback unavailable.")}</small>;
 
   async function handleDelete() {
-    if (!onDeleted || !confirm(ui("删除这段录音及其关联的转写文本？此操作不可撤销。", "Delete this recording and its transcript permanently?"))) {
+    if (audioId == null || !onDeleted || !confirm(ui("删除这段录音及其关联的转写文本？此操作不可撤销。", "Delete this recording and its transcript permanently?"))) {
       return;
     }
     setDeleting(true);
@@ -92,6 +93,7 @@ export function RecordingControls({
       setError(ui("请先填写云端转写 API 地址（如 https://api.openai.com/v1）。", "Enter a cloud transcription API URL such as https://api.openai.com/v1."));
       return;
     }
+    if (audioId == null) return;
     setCloudBusy(true);
     setError("");
     try {

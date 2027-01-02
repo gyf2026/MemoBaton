@@ -9,7 +9,7 @@ mod policy;
 mod oauth;
 mod activity;
 
-use memobaton_core::asr::AsrProvider;
+use memobaton_core::asr::{AsrCancelToken, AsrError, AsrErrorCode, AsrProvider, AsrRequest, AsrUtterance};
 use memobaton_core::guided::{ResourceJobRegistry, SharedJobRegistry};
 use memobaton_core::host::{build_host_capabilities_with_asr, HostCapabilities};
 use memobaton_core::llm::{migrate_llm_secret, LlmConfig};
@@ -108,6 +108,152 @@ impl Default for ServerConfig {
     }
 }
 
+/// Thin ASR wrapper that routes `TranscriptionWorker` audio to a designated
+/// peer center when configured, honors `asr_disabled`, and stays completely
+/// transparent (zero overhead) for standalone single-center users.
+struct DelegatingAsrProvider {
+    inner: Arc<dyn AsrProvider>,
+    store: Arc<Store>,
+    state: std::sync::OnceLock<std::sync::Weak<AppState>>,
+}
+
+impl DelegatingAsrProvider {
+    fn new(inner: Arc<dyn AsrProvider>, store: Arc<Store>) -> Self {
+        Self {
+            inner,
+            store,
+            state: std::sync::OnceLock::new(),
+        }
+    }
+
+    fn bind_state(&self, state: std::sync::Weak<AppState>) {
+        let _ = self.state.set(state);
+    }
+
+    fn active_delegate_target(&self) -> Option<String> {
+        let cfg = api::centers::load_asr_delegate_from_store(&self.store);
+        if cfg.asr_disabled {
+            return None;
+        }
+        cfg.target_member_id
+            .filter(|s| !s.trim().is_empty())
+            .filter(|_| {
+                memobaton_core::centers::get_group(&self.store)
+                    .ok()
+                    .flatten()
+                    .is_some()
+            })
+    }
+}
+
+impl AsrProvider for DelegatingAsrProvider {
+    fn id(&self) -> &'static str {
+        if self.active_delegate_target().is_some() {
+            "asr.center_delegate"
+        } else {
+            self.inner.id()
+        }
+    }
+
+    fn is_available(&self) -> bool {
+        let cfg = api::centers::load_asr_delegate_from_store(&self.store);
+        if cfg.asr_disabled {
+            return false;
+        }
+        if cfg
+            .target_member_id
+            .as_deref()
+            .is_some_and(|s| !s.trim().is_empty())
+            && memobaton_core::centers::get_group(&self.store)
+                .ok()
+                .flatten()
+                .is_some()
+        {
+            return true;
+        }
+        self.inner.is_available()
+    }
+
+    fn asset_bytes(&self) -> u64 {
+        self.inner.asset_bytes()
+    }
+
+    fn is_loaded(&self) -> bool {
+        self.inner.is_loaded()
+    }
+
+    fn load(&self) -> Result<(), AsrError> {
+        if self.active_delegate_target().is_some() {
+            return Ok(());
+        }
+        self.inner.load()
+    }
+
+    fn unload(&self) {
+        self.inner.unload();
+    }
+
+    fn transcribe(
+        &self,
+        req: &AsrRequest,
+        cancel: &AsrCancelToken,
+    ) -> Result<Vec<AsrUtterance>, AsrError> {
+        if cancel.is_cancelled() {
+            return Err(AsrError {
+                code: AsrErrorCode::Cancelled,
+                message: "transcription cancelled".into(),
+            });
+        }
+        let cfg = api::centers::load_asr_delegate_from_store(&self.store);
+        if cfg.asr_disabled {
+            return Err(AsrError {
+                code: AsrErrorCode::Unavailable,
+                message: "asr_disabled".into(),
+            });
+        }
+        if cfg
+            .target_member_id
+            .as_deref()
+            .is_some_and(|s| !s.trim().is_empty())
+        {
+            if let Some(state) = self.state.get().and_then(|w| w.upgrade()) {
+                let handle = tokio::runtime::Handle::try_current().map_err(|_| AsrError {
+                    code: AsrErrorCode::Unavailable,
+                    message: "delegate_offline: async runtime unavailable".into(),
+                })?;
+                return handle
+                    .block_on(api::centers::process_pcm_with_delegate(
+                        &state,
+                        req.pcm.clone(),
+                        req.language.clone(),
+                    ))
+                    .map_err(|message| AsrError {
+                        code: AsrErrorCode::Unavailable,
+                        message,
+                    });
+            }
+        }
+        self.inner.transcribe(req, cancel)
+    }
+
+    fn transcribe_aligned(
+        &self,
+        req: &AsrRequest,
+        cancel: &AsrCancelToken,
+    ) -> Result<(Vec<AsrUtterance>, Vec<AsrUtterance>), AsrError> {
+        if self.active_delegate_target().is_some()
+            || api::centers::load_asr_delegate_from_store(&self.store).asr_disabled
+        {
+            return self.transcribe(req, cancel).map(|rows| (rows, Vec::new()));
+        }
+        self.inner.transcribe_aligned(req, cancel)
+    }
+
+    fn maybe_unload_idle(&self) -> bool {
+        self.inner.maybe_unload_idle()
+    }
+}
+
 pub struct AppState {
     rule_updates: rule_updates::Updates,
     pub update_state: tokio::sync::Mutex<api::updates::ServerUpdateState>,
@@ -118,6 +264,7 @@ pub struct AppState {
     pub recording_prepare_last: Mutex<Option<Instant>>,
     pub store: Arc<Store>,
     pub plugins: Arc<PluginManager>,
+    pub local_asr: Arc<dyn AsrProvider>,
     pub organizer: Arc<OrganizeManager>,
     pub semantic: Arc<SemanticEngine>,
     pub voiceprint: Arc<dyn VoiceprintProvider>,
@@ -135,6 +282,11 @@ pub struct AppState {
     pub mobile_dir: Option<std::path::PathBuf>,
     pub desktop_control_url: Option<String>,
     pub desktop_control_token_file: Option<std::path::PathBuf>,
+    pub capture_control_url: Option<String>,
+    pub capture_control_token_file: Option<std::path::PathBuf>,
+    pub center_wake: Arc<tokio::sync::Notify>,
+    pub center_claim_receipts: tokio::sync::Mutex<HashMap<(String, String, String), (memobaton_core::centers::EncryptedClaimResponse, Instant)>>,
+    pub center_inflight: tokio::sync::Mutex<std::collections::HashSet<String>>,
 }
 
 impl AppState {
@@ -158,11 +310,16 @@ impl AppState {
         let instance_id = store.ensure_instance_id()?;
         let version = memobaton_core::CORE_VERSION.to_string();
         let sherpa_available = asr_provider.is_available();
+        let local_asr = Arc::clone(&asr_provider);
+        let delegating_asr = Arc::new(DelegatingAsrProvider::new(
+            Arc::clone(&asr_provider),
+            Arc::clone(&store),
+        ));
         let plugins = Arc::new(PluginManager::new_with_asr(
             Arc::clone(&store),
             version.clone(),
             config.read_only_db,
-            asr_provider,
+            delegating_asr.clone(),
         ));
         let organizer = plugins.organizer();
         let semantic = plugins.semantic();
@@ -174,7 +331,6 @@ impl AppState {
         if config.llm_env_override.is_some() {
             organizer.set_env_llm_config(config.llm_env_override.clone());
         }
-        plugins.reconcile_workers();
         let host = build_host_capabilities_with_asr(sherpa_available);
 
         let desktop_control_url = std::env::var("MEMOBATON_DESKTOP_CONTROL_URL")
@@ -184,6 +340,15 @@ impl AppState {
         let desktop_control_token_file = std::env::var_os("MEMOBATON_DESKTOP_CONTROL_TOKEN_FILE")
             .filter(|s| !s.is_empty())
             .map(std::path::PathBuf::from);
+        let capture_control_url = std::env::var("MEMOBATON_CAPTURE_CONTROL_URL")
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| s.starts_with("http://127.0.0.1:"))
+            .or_else(|| desktop_control_url.clone());
+        let capture_control_token_file = std::env::var_os("MEMOBATON_CAPTURE_CONTROL_TOKEN_FILE")
+            .filter(|s| !s.is_empty())
+            .map(std::path::PathBuf::from)
+            .or_else(|| desktop_control_token_file.clone());
         let state = Arc::new(Self {
             rule_updates: Default::default(),
             update_state: tokio::sync::Mutex::new(api::updates::ServerUpdateState::new()),
@@ -194,6 +359,7 @@ impl AppState {
             recording_prepare_last: Mutex::new(None),
             store,
             plugins,
+            local_asr,
             organizer,
             semantic,
             voiceprint,
@@ -211,7 +377,17 @@ impl AppState {
             mobile_dir: config.mobile_dir.clone(),
             desktop_control_url,
             desktop_control_token_file,
+            capture_control_url,
+            capture_control_token_file,
+            center_wake: Arc::new(tokio::sync::Notify::new()),
+            center_claim_receipts: tokio::sync::Mutex::new(HashMap::new()),
+            center_inflight: tokio::sync::Mutex::new(std::collections::HashSet::new()),
         });
+        delegating_asr.bind_state(Arc::downgrade(&state));
+        state.organizer.set_coordinator(Arc::new(
+            api::centers::ServerOrganizeCoordinator::new(Arc::downgrade(&state)),
+        ));
+        state.plugins.reconcile_workers();
 
         // Automatically prepare the lightweight local ONNX semantic model on startup
         // when semantic search is enabled (default ON), libonnxruntime is present,

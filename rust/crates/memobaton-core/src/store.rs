@@ -19,6 +19,7 @@ pub mod voice_history;
 
 pub const SCHEMA_VERSION: i32 = 38;
 pub const KV_INSTANCE_ID: &str = "core.instance_id";
+pub const KV_TOKEN_PAUSED_PREFIX: &str = "token.paused.";
 pub const KV_AGENT_ACCESS: &str = "access.agents";
 pub const KV_REQUIRE_TOKEN: &str = "access.require_token";
 pub const KV_LLM_CONFIG: &str = "llm.config";
@@ -543,6 +544,25 @@ impl Principal {
         self.is_owner() || self.scopes.iter().any(|s| s == "device:management")
     }
 
+    pub fn explicit_project_ids(&self) -> Vec<&str> {
+        if self.is_owner() {
+            return Vec::new();
+        }
+        self.scopes
+            .iter()
+            .filter_map(|s| s.strip_prefix("project:"))
+            .filter(|id| !id.is_empty() && *id != "read" && *id != "write")
+            .collect()
+    }
+
+    pub fn allows_project(&self, project_id: &str) -> bool {
+        if self.is_owner() {
+            return true;
+        }
+        let explicit = self.explicit_project_ids();
+        explicit.is_empty() || explicit.contains(&project_id)
+    }
+
     pub fn has_scope(&self, scope: &str) -> bool {
         if self.is_owner() || self.scopes.iter().any(|s| s == scope) {
             return true;
@@ -739,6 +759,9 @@ pub enum SaveRecordingOutcome {
 
 pub struct Store {
     conn: Mutex<Connection>,
+    pub(crate) center_snapshot_marker: Mutex<Option<(u64, i64)>>,
+    pub(crate) center_snapshot_scans: std::sync::atomic::AtomicUsize,
+    pub(crate) center_snapshot_memory_visits: std::sync::atomic::AtomicUsize,
     pub db_path: PathBuf,
     pub audio_dir: PathBuf,
     pub read_only: bool,
@@ -875,6 +898,9 @@ impl Store {
             conn.execute_batch(voice_scenes::SCHEMA)?;
             conn.execute_batch(voice_history::SCHEMA)?;
             crate::pairing::ensure_pairing_schema(&conn)?;
+            crate::centers::ensure_centers_schema(&conn)?;
+            crate::center_sync::ensure_center_sync_schema(&conn)?;
+            crate::center_organize::ensure_center_organize_schema(&conn)?;
             crate::resources::ensure_resources_schema(&conn)?;
             conn.execute(
                 "INSERT OR IGNORE INTO app_kv(key, value, updated_at) VALUES('core.data_format_version', 'rust-v2', ?1)",
@@ -884,10 +910,34 @@ impl Store {
 
         Ok(Self {
             conn: Mutex::new(conn),
+            center_snapshot_marker: Mutex::new(None),
+            center_snapshot_scans: std::sync::atomic::AtomicUsize::new(0),
+            center_snapshot_memory_visits: std::sync::atomic::AtomicUsize::new(0),
             db_path,
             audio_dir,
             read_only,
         })
+    }
+
+    pub(crate) fn invalidate_center_snapshot_marker(&self) {
+        *self.center_snapshot_marker.lock().unwrap() = None;
+    }
+
+    pub(crate) fn with_conn_mut_preserving_snapshot_marker<T>(
+        &self,
+        f: impl FnOnce(&mut Connection) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        let mut conn = self.conn.lock().unwrap();
+        let before_dv: i64 = conn.query_row("PRAGMA data_version", [], |r| r.get(0))?;
+        let before = (conn.total_changes(), before_dv);
+        let out = f(&mut conn)?;
+        let after_dv: i64 = conn.query_row("PRAGMA data_version", [], |r| r.get(0))?;
+        let after = (conn.total_changes(), after_dv);
+        let mut guard = self.center_snapshot_marker.lock().unwrap();
+        if *guard == Some(before) {
+            *guard = Some(after);
+        }
+        Ok(out)
     }
 
     /// Run a closure with locked access to the underlying SQLite connection.
@@ -1601,6 +1651,18 @@ impl Store {
         Self::protected_segments(&self.conn.lock().unwrap(), audio_id)
     }
 
+    fn has_remote_media_ref(conn: &Connection, segment_id: i64) -> bool {
+        if !has_table_inner(conn, "center_remote_media_refs") {
+            return false;
+        }
+        conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM center_remote_media_refs WHERE local_segment_id = ?1 AND remote_audio_id IS NOT NULL)",
+            [segment_id],
+            |r| r.get::<_, bool>(0),
+        )
+        .unwrap_or(false)
+    }
+
     pub fn get_segment_by_id(&self, segment_id: i64) -> Result<Option<SegmentItem>, StoreError> {
         let conn = self.conn.lock().unwrap();
         let row = conn
@@ -1617,8 +1679,10 @@ impl Store {
                  WHERE seg.id = ?1",
                 params![segment_id],
                 |r| {
+                    let seg_id: i64 = r.get(0)?;
+                    let local_has_audio = r.get::<_, i64>(10)? != 0;
                     Ok(SegmentItem {
-                        id: r.get(0)?,
+                        id: seg_id,
                         source: r.get(1)?,
                         source_kind: r.get(2)?,
                         audio_id: r.get(3)?,
@@ -1632,7 +1696,7 @@ impl Store {
                         text_corrected: r.get(12)?,
                         revised_text: r.get(13)?,
                         skipped: r.get::<_, i64>(14)? != 0,
-                        has_audio: r.get::<_, i64>(10)? != 0,
+                        has_audio: local_has_audio || Self::has_remote_media_ref(&conn, seg_id),
                     })
                 },
             )
@@ -1884,6 +1948,18 @@ impl Store {
 
     pub fn agent_access_enabled(&self) -> Result<bool, StoreError> {
         agent_access_enabled(&self.conn.lock().unwrap())
+    }
+
+    pub fn is_token_paused(&self, id: i64) -> Result<bool, StoreError> {
+        let key = format!("{KV_TOKEN_PAUSED_PREFIX}{id}");
+        Ok(self.get_kv(&key)?.as_deref() == Some("true"))
+    }
+
+    pub fn set_token_paused(&self, id: i64, paused: bool) -> Result<(), StoreError> {
+        if self.read_only {
+            return Err(StoreError::ReadOnly);
+        }
+        self.with_conn_mut(|conn| Ok(set_token_paused_tx(conn, id, paused)?))
     }
 
     /// Verify a bearer token against `tokens.hash` (SHA-256 hex digest).
@@ -2230,6 +2306,9 @@ impl Store {
             } else {
                 Vec::new()
             };
+            for sid in &seg_ids_to_delete {
+                crate::center_sync::record_int_entity_tombstone_tx(&tx, "segment", *sid)?;
+            }
             let deleted_segments = tx.execute(
                 "DELETE FROM segments WHERE audio_id = ?1",
                 params![audio_id],
@@ -2451,10 +2530,12 @@ impl Store {
                 )?;
             }
 
+            crate::center_sync::record_int_entity_tombstone_tx(&tx, "memory", memory_id)?;
             tx.execute("DELETE FROM memories WHERE id = ?1", params![memory_id])?;
 
             let mut deleted_segments = 0usize;
             for sid in &unshared_seg_ids {
+                crate::center_sync::record_int_entity_tombstone_tx(&tx, "segment", *sid)?;
                 if has_seg_rev {
                     let gid: Option<String> = tx
                         .query_row(
@@ -3523,12 +3604,14 @@ impl Store {
                         edited_by: r.get(15)?,
                     }))
                 } else {
+                    let seg_id: i64 = r.get(2)?;
                     let audio_path: Option<String> = r.get(21)?;
                     let has_audio = audio_path
                         .as_deref()
-                        .is_some_and(|p| !p.is_empty() && self.audio_dir.join(p).is_file());
+                        .is_some_and(|p| !p.is_empty() && self.audio_dir.join(p).is_file())
+                        || Self::has_remote_media_ref(&conn, seg_id);
                     Ok(FeedItem::Segment(SegmentItem {
-                        id: r.get(2)?,
+                        id: seg_id,
                         source: r.get(4)?,
                         source_kind: r.get(5)?,
                         audio_id: r.get(16)?,
@@ -4660,6 +4743,11 @@ impl Store {
         let mut rows: Vec<SegmentItem> = stmt
             .query_map(params_from_iter(bind), |r| map_segment_row(r, &self.audio_dir))?
             .collect::<Result<Vec<_>, _>>()?;
+        for seg in &mut rows {
+            if !seg.has_audio && Self::has_remote_media_ref(&conn, seg.id) {
+                seg.has_audio = true;
+            }
+        }
         let has_more = rows.len() > clamped_limit;
         if has_more {
             rows.truncate(clamped_limit);
@@ -4851,12 +4939,17 @@ fn load_token_record_inner(conn: &Connection, id: i64) -> Result<Option<TokenRec
     }))
 }
 
-fn valid_grant<'a>(scopes: impl Iterator<Item = &'a str>, has_sources: bool) -> bool {
+pub(crate) fn valid_grant<'a>(scopes: impl Iterator<Item = &'a str>, has_sources: bool) -> bool {
     let mut administrative = false;
     let mut bounded = has_sources;
+    let mut center_only = false;
     for scope in scopes {
         // This marker is derived from a redeemed management link, never a grant.
         if scope == "device:management" { return false; }
+        if scope == crate::centers::CENTER_EXCHANGE_SCOPE {
+            center_only = true;
+            bounded = true;
+        }
         if let Some(project) = scope.strip_prefix("project:") {
             if project.is_empty() || project.trim() != project || project.len() > 256
                 || project.chars().any(char::is_control)
@@ -4867,10 +4960,29 @@ fn valid_grant<'a>(scopes: impl Iterator<Item = &'a str>, has_sources: bool) -> 
         }
         administrative |= matches!(scope, "admin" | "owner");
     }
+    let _ = center_only;
     !(administrative && bounded)
 }
 
-pub(crate) fn revoke_identity(tx: &rusqlite::Transaction<'_>, id: i64) -> rusqlite::Result<usize> {
+pub(crate) fn set_token_paused_tx(
+    tx: &Connection,
+    id: i64,
+    paused: bool,
+) -> rusqlite::Result<()> {
+    let key = format!("{KV_TOKEN_PAUSED_PREFIX}{id}");
+    if paused {
+        tx.execute(
+            "INSERT INTO app_kv(key, value, updated_at) VALUES (?1, 'true', ?2)
+             ON CONFLICT(key) DO UPDATE SET value = 'true', updated_at = excluded.updated_at",
+            params![key, to_iso(Utc::now())],
+        )?;
+    } else {
+        tx.execute("DELETE FROM app_kv WHERE key = ?1", [key])?;
+    }
+    Ok(())
+}
+
+pub(crate) fn revoke_token_by_id_tx(tx: &Connection, id: i64) -> rusqlite::Result<usize> {
     let changed = tx.execute(
         "UPDATE tokens SET revoked_at=? WHERE id=? AND COALESCE(revoked_at,'')=''",
         params![to_iso(Utc::now()), id],
@@ -4880,13 +4992,31 @@ pub(crate) fn revoke_identity(tx: &rusqlite::Transaction<'_>, id: i64) -> rusqli
          AND json_valid(value) AND json_extract(value,'$.token_id')=?",
         [id],
     )?;
+    tx.execute(
+        "DELETE FROM app_kv WHERE key = ?1",
+        [format!("{KV_TOKEN_PAUSED_PREFIX}{id}")],
+    )?;
     Ok(changed)
+}
+
+pub(crate) fn revoke_identity(tx: &rusqlite::Transaction<'_>, id: i64) -> rusqlite::Result<usize> {
+    revoke_token_by_id_tx(tx, id)
 }
 
 // Read the grant and its source restrictions in a single snapshot, including
 // when another process is changing or revoking the underlying token.
 /// Read a live identity inside the caller's transaction, including source restrictions.
 pub fn principal_snapshot(conn: &Connection, id: i64) -> Result<Option<Principal>, StoreError> {
+    let paused: Option<String> = conn
+        .query_row(
+            "SELECT value FROM app_kv WHERE key = ?1",
+            [format!("{KV_TOKEN_PAUSED_PREFIX}{id}")],
+            |r| r.get(0),
+        )
+        .optional()?;
+    if paused.as_deref() == Some("true") {
+        return Ok(None);
+    }
     let row = conn.query_row(
         "SELECT t.name, t.scopes, t.client, kv.value, t.via FROM tokens t
          LEFT JOIN app_kv kv ON kv.key = ? || t.name
@@ -5046,7 +5176,7 @@ fn map_segment_row(r: &rusqlite::Row<'_>, audio_dir: &Path) -> rusqlite::Result<
 
 // New tokens always use a JSON array. Splitting malformed JSON on spaces
 // could turn corrupt text into an owner or admin grant.
-fn parse_scopes(raw: &str) -> Vec<String> {
+pub(crate) fn parse_scopes(raw: &str) -> Vec<String> {
     serde_json::from_str(raw).unwrap_or_default()
 }
 

@@ -207,6 +207,29 @@ pub fn save_llm_config(store: &Store, cfg: Option<&LlmConfig>) -> Result<(), Sto
     publish(store, cfg, previous.as_deref(), None)
 }
 
+/// Save a new LLM configuration while keeping the previous `.secrets/` credential file intact
+/// so a backup of the prior `app_kv['llm.config']` row remains fully usable on restore.
+pub(crate) fn save_llm_config_preserving_previous_secret(
+    store: &Store,
+    cfg: &LlmConfig,
+) -> Result<(), StoreError> {
+    if store.read_only {
+        return Err(StoreError::ReadOnly);
+    }
+    cfg.validate().map_err(|e| StoreError::Io(e.message))?;
+    let _guard = CONFIG_WRITE.lock().unwrap();
+    publish(store, Some(cfg), None, None)
+}
+
+pub(crate) fn extract_secret_id(raw_kv: &str) -> Option<String> {
+    decode(raw_kv).ok().and_then(|c| c.secret_id)
+}
+
+pub(crate) fn remove_secret_by_id(store: &Store, secret_id: &str) -> Result<(), StoreError> {
+    let _guard = CONFIG_WRITE.lock().unwrap();
+    secrets::remove(store, secret_id)
+}
+
 fn publish(
     store: &Store,
     cfg: Option<&LlmConfig>,

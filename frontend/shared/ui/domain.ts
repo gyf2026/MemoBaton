@@ -521,7 +521,7 @@ export function splitTokenScopes(scopes: string[]): {
   const projectIds: string[] = [];
   let isAdmin = false;
   for (const s of scopes) {
-    if (s.startsWith("project:")) {
+    if (s.startsWith("project:") && s !== "project:read" && s !== "project:write") {
       const pid = s.slice("project:".length);
       if (pid && !projectIds.includes(pid)) projectIds.push(pid);
     } else {

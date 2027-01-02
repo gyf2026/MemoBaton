@@ -168,6 +168,9 @@ pub(super) async fn get_project_detail(
         Ok(p) => p,
         Err(resp) => return resp,
     };
+    if !principal.allows_project(&id) {
+        return json_error(StatusCode::FORBIDDEN, "permission_denied", "无权访问该项目", None);
+    }
     let mut args = json!({
         "project_id": id,
         "recent_limit": query.recent_limit.unwrap_or(20).clamp(1, 100),
@@ -232,6 +235,9 @@ pub(super) async fn get_project_sessions_route(
         Ok(p) => p,
         Err(resp) => return resp,
     };
+    if !principal.allows_project(&id) {
+        return json_error(StatusCode::FORBIDDEN, "permission_denied", "无权访问该项目", None);
+    }
     let mut args = json!({
         "project_id": id,
         "limit": q.limit.unwrap_or(50).clamp(1, 200),
@@ -274,7 +280,7 @@ pub(super) async fn patch_project(
         Ok(p) => p,
         Err(resp) => return resp,
     };
-    if !principal.can_write_projects() {
+    if !principal.can_write_projects() || !principal.allows_project(&id) {
         return json_error(StatusCode::FORBIDDEN, "permission_denied", "无权修改该项目", None);
     }
     if !has_auth_header(&headers) || principal.client == "desktop-console" {
@@ -333,7 +339,7 @@ pub(super) async fn post_project_binding(
         Ok(p) => p,
         Err(resp) => return resp,
     };
-    if !principal.can_write_projects() {
+    if !principal.can_write_projects() || !principal.allows_project(&id) {
         return json_error(StatusCode::FORBIDDEN, "permission_denied", "无权管理该项目绑定", None);
     }
     if !has_auth_header(&headers) || principal.client == "desktop-console" {
@@ -508,6 +514,9 @@ pub(super) async fn get_project_turns(
         Ok(p) => p,
         Err(resp) => return resp,
     };
+    if !principal.allows_project(&id) {
+        return json_error(StatusCode::FORBIDDEN, "permission_denied", "无权访问该项目", None);
+    }
     let req = RecentTurnsQuery {
         limit: query.limit.unwrap_or(20).clamp(1, 100),
         order: query.order.unwrap_or_else(|| "desc".to_string()),
@@ -589,10 +598,17 @@ pub(super) async fn post_project_organize(
             return json_error(StatusCode::BAD_REQUEST, "llm_not_configured", &msg, None);
         }
     };
+    let coord = state.organizer.coordinator();
     match state
         .organizer
         .project_organizer()
-        .organize_project(&state.store, provider.as_ref(), &id, parsed.force_rebuild)
+        .organize_project_with_coordinator(
+            &state.store,
+            provider.as_ref(),
+            &id,
+            parsed.force_rebuild,
+            coord.as_deref(),
+        )
         .await
     {
         Ok(outcome) => Json(outcome).into_response(),

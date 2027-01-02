@@ -13,6 +13,8 @@ import {
   FetchRequestAdapter,
   MemoBatonClient,
   MemoryCredentialStore,
+  parseAgentSetupHash,
+  parseCenterInviteLink,
   parsePairingLink,
   type PairingPreviewResult,
 } from "@memobaton/shared";
@@ -90,6 +92,9 @@ function App() {
     purposeBlocked?: string;
     consumed?: boolean;
   } | null>(null);
+  const [pendingCenterInvite, setPendingCenterInvite] = useState<string>(() => {
+    try { return sessionStorage.getItem("memobaton.pending_center_invite") || ""; } catch { return ""; }
+  });
 
   const allTargets = consenting
     ? [{ id: location.origin, label: location.host, url: location.origin }]
@@ -164,6 +169,31 @@ function App() {
     const inspectHash = () => {
       const rawHash = window.location.hash;
       if (consumeLaunchTicket(rawHash)) return;
+      if (rawHash && rawHash.includes("agent-setup=")) {
+        const parsedAgent = parseAgentSetupHash(rawHash);
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        if (parsedAgent) {
+          try {
+            sessionStorage.setItem("memobaton.pending_agent_setup", JSON.stringify(parsedAgent));
+          } catch {}
+        }
+        return;
+      }
+      if (rawHash && rawHash.includes("center-invite=")) {
+        const candidate = parseCenterInviteLink(rawHash)
+          ? rawHash
+          : parseCenterInviteLink(location.origin + rawHash)
+            ? location.origin + rawHash
+            : "";
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+        if (candidate) {
+          try { sessionStorage.setItem("memobaton.pending_center_invite", candidate); } catch {}
+          setPendingCenterInvite(candidate);
+        } else {
+          fail(ui("组网邀请链接格式无效", "Invalid center invite link"));
+        }
+        return;
+      }
       if (!rawHash || !rawHash.includes("pair=")) return;
       // Immediately strip #pair= from the URL bar / history before any network call.
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
@@ -218,7 +248,7 @@ function App() {
 
     const initialHash = window.location.hash;
     if (!consenting) inspectHash();
-    if (!autoConnectTried.current && !initialHash.includes("launch=") && !initialHash.includes("pair=")) {
+    if (!autoConnectTried.current && !initialHash.includes("launch=") && !initialHash.includes("pair=") && !initialHash.includes("center-invite=")) {
       autoConnectTried.current = true;
       const first = consenting ? allTargets[0] : savedTargets[0] || allTargets[0];
       pick(
@@ -357,6 +387,11 @@ function App() {
         key={session.viewId}
         s={session}
         savedTargets={allTargets}
+        pendingCenterInvite={pendingCenterInvite}
+        clearPendingCenterInvite={() => {
+          try { sessionStorage.removeItem("memobaton.pending_center_invite"); } catch {}
+          setPendingCenterInvite("");
+        }}
         onSwitchTarget={switchToSession}
         onRemoveSaved={(id) => {
           const found = savedTargets.find((x) => x.id === id);
@@ -768,21 +803,263 @@ function TargetManagerModal({
   );
 }
 
+function CenterInviteConfirmModal({
+  s,
+  inviteUrl,
+  onJoined,
+  onClose,
+}: {
+  s: Session;
+  inviteUrl: string;
+  onJoined?: () => void;
+  onClose: () => void;
+}) {
+  const [preview, setPreview] = useState<{ display_name: string; base_url: string; issuer_instance_id: string } | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    setBusy(true);
+    setError("");
+    void s.client
+      .previewCenterInvite(inviteUrl)
+      .then((p) => { if (active) setPreview(p); })
+      .catch((err) => { if (active) setError(errorText(err)); })
+      .finally(() => { if (active) setBusy(false); });
+    return () => { active = false; };
+  }, [s, inviteUrl]);
+
+  return (
+    <Modal title={ui("加入记忆中心组网", "Join center group")} close={onClose}>
+      <div style={{ display: "grid", gap: 10 }}>
+        {busy && !preview && <p>{ui("正在核对对方身份…", "Verifying peer identity…")}</p>}
+        {error && <p role="alert" className="warn-text">{error}</p>}
+        {preview && (
+          <>
+            <p>
+              <small>{ui("加入设备（当前中心）：", "Joining device (current hub): ")}{s.hubName || location.host}</small>
+              <br />
+              <strong>{ui("对方中心：", "Peer hub: ")}{preview.display_name || ui("对方记忆中心", "Remote center")}</strong>
+              <br />
+              <small>{ui("地址：", "Address: ")}{preview.base_url}</small>
+              <br />
+              <small>{ui("实例：", "Instance: ")}{preview.issuer_instance_id}</small>
+            </p>
+            <small>
+              {ui(
+                "加入后，两台设备将自动合并并同步记忆、项目、待办和共享设置。录音等原始文件默认保留在原设备。",
+                "After joining, both devices will automatically merge and sync memories, projects, todos, and shared settings. Raw recordings stay on their original device by default.",
+              )}
+            </small>
+          </>
+        )}
+        <div className="row" style={{ margin: 0 }}>
+          <button type="button" disabled={busy} onClick={onClose}>
+            {ui("取消", "Cancel")}
+          </button>
+          {preview && (
+            <button
+              type="button"
+              className="primary"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setError("");
+                try {
+                  await s.client.joinCenterGroup({ url: inviteUrl, display_name: s.hubName || "MemoBaton" });
+                  onJoined?.();
+                  onClose();
+                } catch (err) {
+                  setError(errorText(err));
+                  setBusy(false);
+                }
+              }}
+            >
+              {busy ? ui("加入中…", "Joining…") : ui("加入并同步", "Join & sync")}
+            </button>
+          )}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function DesktopFirstRunModal({
+  s,
+  onJoinInvite,
+  onComplete,
+  onDismiss,
+}: {
+  s: Session;
+  onJoinInvite: (url: string) => void;
+  onComplete: () => void;
+  onDismiss: () => void;
+}) {
+  const [view, setView] = useState<"choose" | "join" | "remote">("choose");
+  const [inviteInput, setInviteInput] = useState("");
+  const [pairInput, setPairInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  async function pickStandalone() {
+    setBusy(true);
+    setErr("");
+    try {
+      await s.client.completeDesktopSetup({ mode: "standalone" });
+      onComplete();
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitRemoteOnly() {
+    const trimmed = pairInput.trim();
+    if (!trimmed) return;
+    setBusy(true);
+    setErr("");
+    try {
+      const res = await s.client.completeDesktopSetup({ mode: "remote_only", url: trimmed });
+      onComplete();
+      const targetUrl = res.launch_url || res.remote_url;
+      if (targetUrl) {
+        window.location.assign(targetUrl);
+      }
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Modal title={ui("欢迎使用 MemoBaton", "Welcome to MemoBaton")} close={onDismiss}>
+      <div style={{ display: "grid", gap: 10 }}>
+        {view === "choose" && (
+          <>
+            <small>{ui("请选择这台电脑的使用方式（之后随时可在「设备 → 记忆中心组网」或桌面面板调整）。", "Choose how to use this computer (you can change this later in Devices → Center Group or the desktop panel).")}</small>
+            <button type="button" className="primary" disabled={busy} onClick={() => { setErr(""); setView("join"); }}>
+              {ui("加入已有记忆中心组网（粘贴邀请链接）", "Join an existing center group (paste invite)")}
+            </button>
+            <button type="button" disabled={busy} onClick={() => void pickStandalone()}>
+              {busy ? ui("保存中…", "Saving…") : ui("独立使用本机中心", "Use standalone on this computer")}
+            </button>
+            <button type="button" disabled={busy} onClick={() => { setErr(""); setView("remote"); }}>
+              {ui("仅连接远程记忆中心", "Connect to a remote hub only")}
+            </button>
+            {err && <small role="alert" className="warn-text">{err}</small>}
+          </>
+        )}
+        {view === "join" && (
+          <>
+            <label>
+              {ui("组网邀请链接（#center-invite=…）", "Center invite link (#center-invite=…)")}
+              <input
+                type="password"
+                autoComplete="off"
+                value={inviteInput}
+                placeholder="http://…/#center-invite=…"
+                onChange={(e) => { setInviteInput(e.target.value); setErr(""); }}
+              />
+            </label>
+            {err && <small role="alert" className="warn-text">{err}</small>}
+            <div className="row" style={{ margin: 0 }}>
+              <button type="button" disabled={busy} onClick={() => { setErr(""); setView("choose"); }}>
+                {ui("返回", "Back")}
+              </button>
+              <button
+                type="button"
+                className="primary"
+                disabled={busy || !inviteInput.trim()}
+                onClick={() => {
+                  const trimmed = inviteInput.trim();
+                  if (!parseCenterInviteLink(trimmed)) {
+                    setErr(ui("组网邀请链接格式无效", "Invalid center invite link"));
+                    return;
+                  }
+                  onJoinInvite(trimmed);
+                }}
+              >
+                {ui("核对并加入", "Verify & join")}
+              </button>
+            </div>
+          </>
+        )}
+        {view === "remote" && (
+          <>
+            <small>{ui("粘贴目标远程记忆中心的配对链接，确认后将保存连接并停用本机服务。", "Paste a pairing link for your remote hub. Confirming saves the connection and stops the local server.")}</small>
+            <label>
+              {ui("远程中心配对链接（#pair=…）", "Remote hub pairing link (#pair=…)")}
+              <input
+                type="password"
+                autoComplete="off"
+                value={pairInput}
+                placeholder="https://…/#pair=…"
+                onChange={(e) => { setPairInput(e.target.value); setErr(""); }}
+              />
+            </label>
+            {err && <small role="alert" className="warn-text">{err}</small>}
+            <div className="row" style={{ margin: 0 }}>
+              <button type="button" disabled={busy} onClick={() => { setErr(""); setView("choose"); }}>
+                {ui("返回", "Back")}
+              </button>
+              <button
+                type="button"
+                className="primary"
+                disabled={busy || !pairInput.trim()}
+                onClick={() => void submitRemoteOnly()}
+              >
+                {busy ? ui("连接中…", "Connecting…") : ui("连接并停用本机服务", "Connect & stop local server")}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 function Workspace({
   s,
   savedTargets,
+  pendingCenterInvite,
+  clearPendingCenterInvite,
   onSwitchTarget,
   onRemoveSaved,
   exit,
 }: {
   s: Session;
   savedTargets: SavedTargetProfile[];
+  pendingCenterInvite?: string;
+  clearPendingCenterInvite?: () => void;
   onSwitchTarget: (next: Session, token: string, persistToken?: boolean) => Promise<void>;
   onRemoveSaved: (id: string) => void;
   exit: () => void;
 }) {
   useHubName(s);
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [showFirstRun, setShowFirstRun] = useState(false);
+  const [localInvite, setLocalInvite] = useState("");
+  useEffect(() => {
+    if (!s.canListTokens || pendingCenterInvite) return;
+    try {
+      if (sessionStorage.getItem("memobaton.pending_agent_setup")) return;
+    } catch {
+      return;
+    }
+    let alive = true;
+    void s.client
+      .getCentersStatus()
+      .then((cs) => {
+        if (!alive || !cs) return;
+        if (cs.desktop_host_managed === true && cs.desktop_setup_completed === false && !cs.joined) {
+          setShowFirstRun(true);
+        }
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [s, pendingCenterInvite]);
   function canResume() {
     // Another tab may have switched hubs or signed out since this tab connected.
     const first = loadSavedTargets()[0];
@@ -814,6 +1091,31 @@ function Workspace({
             onRemove={onRemoveSaved}
             onLogout={exit}
             onClose={() => setSwitcherOpen(false)}
+          />
+        </div>
+      )}
+      {(pendingCenterInvite || localInvite) && (
+        <div className="legacy">
+          <CenterInviteConfirmModal
+            s={s}
+            inviteUrl={pendingCenterInvite || localInvite}
+            onJoined={() => setShowFirstRun(false)}
+            onClose={() => {
+              if (pendingCenterInvite && clearPendingCenterInvite) clearPendingCenterInvite();
+              setLocalInvite("");
+            }}
+          />
+        </div>
+      )}
+      {showFirstRun && !pendingCenterInvite && !localInvite && !switcherOpen && (
+        <div className="legacy">
+          <DesktopFirstRunModal
+            s={s}
+            onJoinInvite={(url) => {
+              setLocalInvite(url);
+            }}
+            onComplete={() => setShowFirstRun(false)}
+            onDismiss={() => setShowFirstRun(false)}
           />
         </div>
       )}

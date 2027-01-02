@@ -475,6 +475,7 @@ public final class TailscaleBridge {
     }
 
     public static void notifyNetworkChanged() {
+        MemoBatonHostService.wakeLocalCenters();
         if (!sStarted.get() || !sGoInitialized.get()) return;
         try {
             GoRuntimeHolder.notifyNetworkChanged();

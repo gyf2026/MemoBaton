@@ -1,9 +1,18 @@
 import { ui } from "../../shared/src/ui.ts";
 import { useRef, useState, type ReactNode } from "react";
-import { backendAddressKind } from "@memobaton/shared";
+import {
+  backendAddressKind,
+  buildAgentSetupUrl,
+  filterGroupCenterAddresses,
+  type ConnectionOptions,
+  type GroupAgentRecord,
+  type GroupCenterEndpoint,
+  type RenderedClientConfig,
+  type TokenRecord,
+  type TokenSyncPolicy,
+} from "@memobaton/shared";
 import { Logo } from "./Logo";
 import { Icon } from "./Visual";
-import type { ConnectionOptions, RenderedClientConfig, TokenRecord, TokenSyncPolicy } from "@memobaton/shared";
 import { LAN_WARNING, advertised, isLocalHubTarget } from "./domain";
 import type { Session } from "./session";
 import { useAction, useRead } from "./hooks";
@@ -57,6 +66,8 @@ export function AgentSetup({
   options,
   external,
   tokens,
+  groupAgents,
+  initialAgentId,
   refresh,
 }: {
   s: Session;
@@ -69,16 +80,29 @@ export function AgentSetup({
   options: ConnectionOptions;
   external: boolean;
   tokens: TokenRecord[];
+  groupAgents?: GroupAgentRecord[];
+  initialAgentId?: string;
   refresh: () => void;
 }) {
+  const activeGroupAgents = (groupAgents || []).filter((g) => g.status !== "revoked");
+  const [selectedAgentId, setSelectedAgentId] = useState<string>(() => initialAgentId || "");
+  const selectedGroupAgent = activeGroupAgents.find((g) => g.agent_id === selectedAgentId);
   const c = s.client,
     action = useAction();
-  const [usage, setUsage] = useState(agentPresets[0]);
-  const [selectedScopes, setSelectedScopes] = useState<string[]>([...agentPresets[0].scopes]);
-  const [syncPolicy, setSyncPolicy] = useState<TokenSyncPolicy>(() => ({
-    ...DEFAULT_TOKEN_SYNC_POLICY,
-    schedule_times: [...DEFAULT_TOKEN_SYNC_POLICY.schedule_times],
-  }));
+  const [selectedScopes, setSelectedScopes] = useState<string[]>(() =>
+    selectedGroupAgent ? [...selectedGroupAgent.scopes] : [...agentPresets[0].scopes],
+  );
+  const [syncPolicy, setSyncPolicy] = useState<TokenSyncPolicy>(() =>
+    selectedGroupAgent?.sync_policy
+      ? {
+          ...selectedGroupAgent.sync_policy,
+          schedule_times: [...(selectedGroupAgent.sync_policy.schedule_times || [])],
+        }
+      : {
+          ...DEFAULT_TOKEN_SYNC_POLICY,
+          schedule_times: [...DEFAULT_TOKEN_SYNC_POLICY.schedule_times],
+        },
+  );
   const [client, pick] = useState("");
   const [display, setDisplay] = useState("");
   const [transport, via] = useState("");
@@ -89,6 +113,7 @@ export function AgentSetup({
       <button type="button" aria-label={ui("关闭接入提示", "Dismiss setup hint")} onClick={() => dismiss(true)}>×</button>
     </span>
   );
+  const remote = route !== routes[0];
   const cloud = route === routes[2];
   const [configuring, configure] = useState<{ setup: NetworkSetup; pending?: PendingClient }>();
   const visit = useRef<HTMLFieldSetElement>(null);
@@ -101,6 +126,18 @@ export function AgentSetup({
   }
   const [available, setAvailable] = useState(external);
   const [selected, select] = useState("");
+  const localInstanceId = s.target.instanceId ?? "";
+  const [selectedHubId, setSelectedHubId] = useState<string>(localInstanceId);
+  const [selectedRemoteUrl, setSelectedRemoteUrl] = useState<string>("");
+  const groupCenters: GroupCenterEndpoint[] = Array.isArray(capabilities.group_centers)
+    ? capabilities.group_centers
+    : [];
+  const chosenOtherHub = remote
+    ? groupCenters.find((gc) => !gc.is_local && gc.instance_id === selectedHubId)
+    : undefined;
+  const otherHubAddrs = chosenOtherHub ? filterGroupCenterAddresses(chosenOtherHub, cloud) : [];
+  const otherHubUrl =
+    otherHubAddrs.find((a) => a.url === selectedRemoteUrl)?.url || otherHubAddrs[0]?.url || "";
   const usable = (url: string) => !cloud || publicCandidate(url, s);
   const address = s.addresses.includes(selected) && usable(selected) ? selected : s.addresses.find(usable) || "";
   function configureNetwork(setup: NetworkSetup = cloud ? "https" : "network", pending?: PendingClient) {
@@ -127,7 +164,6 @@ export function AgentSetup({
   const [name, rename] = useState("");
   const [preview, show] = useState<RenderedClientConfig>();
   const [issued, setIssued] = useState<{ name: string; token: string }>();
-  const remote = route !== ui("本机", "Local");
   const clients = capabilities.clients.filter(
     (x) =>
       (x.id === skillId ? capabilities.skill_http : capabilities.mcp_http) === true &&
@@ -158,14 +194,33 @@ export function AgentSetup({
   const method = remote || isGeneric ? "http" : transport || info?.default_transport;
   const selectClient = (id: string, label: string) => {
     setDisplay(label);
-    const base =
-      (id === skillId && label === clientLabel(skillId) ? "Skill" : label) + (remote ? " · " + routeLabel(route, s.mobile) : "");
+    const base = selectedGroupAgent
+      ? `${selectedGroupAgent.display_name || selectedGroupAgent.name} · ${routeLabel(route, s.mobile)}`
+      : (id === skillId && label === clientLabel(skillId) ? "Skill" : label) + (remote ? " · " + routeLabel(route, s.mobile) : "");
     let next = base;
     for (let i = 2; tokens.some((t) => t.name === next); i++) next = base + " · " + i;
-    // Returning to the picker starts a separate authorization, never carry
-    // over a previous client's administrator or cross-source grant.
-    setUsage(agentPresets[0]);
-    setSelectedScopes([...agentPresets[0].scopes]);
+    if (selectedGroupAgent) {
+      setSelectedScopes([...selectedGroupAgent.scopes]);
+      setSyncPolicy(
+        selectedGroupAgent.sync_policy
+          ? {
+              ...selectedGroupAgent.sync_policy,
+              schedule_times: [...(selectedGroupAgent.sync_policy.schedule_times || [])],
+            }
+          : {
+              ...DEFAULT_TOKEN_SYNC_POLICY,
+              schedule_times: [...DEFAULT_TOKEN_SYNC_POLICY.schedule_times],
+            },
+      );
+    } else {
+      // Returning to the picker starts a separate authorization, never carry
+      // over a previous client's administrator or cross-source grant.
+      setSelectedScopes([...agentPresets[0].scopes]);
+      setSyncPolicy({
+        ...DEFAULT_TOKEN_SYNC_POLICY,
+        schedule_times: [...DEFAULT_TOKEN_SYNC_POLICY.schedule_times],
+      });
+    }
     rename(next);
     pick(id);
     via("");
@@ -217,7 +272,7 @@ export function AgentSetup({
       {capabilities.mcp_http === true && <button className="link" onClick={() => configureNetwork("https")}>
         {ui("去配置网络接入", "Configure network")}
       </button>}
-    </div> : <OAuthClientsPanel key={JSON.stringify([s.viewId,issuer])} s={s} tokens={tokens} issuer={issuer} action={oauthAction} />)}
+    </div> : <OAuthClientsPanel key={JSON.stringify([s.viewId, issuer])} s={s} tokens={tokens} issuer={issuer} action={oauthAction} />)}
   </>;
   if (!info)
     return (
@@ -237,88 +292,244 @@ export function AgentSetup({
         </div>
         <h3>
           {ui("当前后端 ·", "Current server ·")} {s.label}{" · "}
-          {cloud ? ui("仅限公网 HTTPS", "Public HTTPS only") : remote ? ui("使用局域网或 HTTPS 接入点", "Use a LAN or HTTPS endpoint") : ui("请选择客户端，浏览器无法自动检测本机软件", "Choose a client. Browsers cannot detect installed apps.")}
+          {cloud ? ui("仅限公网 HTTPS / Funnel", "Public HTTPS / Funnel only") : remote ? ui("使用局域网、私网或 HTTPS 接入点", "Use LAN, private, or HTTPS endpoint") : ui("请选择客户端，浏览器无法自动检测本机软件", "Choose a client. Browsers cannot detect installed apps.")}
         </h3>
-        {remote && (
-          <>
-            <label>
-              {s.mobile ? ui("远程地址", "Remote address") : ui("接入方式", "Connection method")}
-              <select aria-label={ui("远程地址", "Remote address")} value={address} onChange={(e) => {
-                if (e.target.value.startsWith("setup:")) configureNetwork(e.target.value.slice(6) as NetworkSetup);
-                else { collapseOAuth(); select(e.target.value); }
-              }}>
-                {!address && <option value="" disabled>{s.mobile ? ui("请选择地址", "Choose an address") : ui("请选择接入方式", "Choose an access method")}</option>}
-                {s.addresses.filter(u => !cloud || publicCandidate(u, s)).map(u => (
-                  <option key={u} value={u} disabled={s.probes.get(u) === ui("实例不匹配", "Hub mismatch")}>
-                    {backendAddressKind(u) === "lan-http" ? ui("局域网 HTTP", "LAN HTTP") : cloud && hasFunnel && isFunnel(u) ? "Tailscale Funnel" : u === s.tailscale?.privateAddress ? ui("Tailscale 私网", "Private Tailscale") : "HTTPS"} · {u}
-                  </option>
-                ))}
-                {cloud && !hasFunnel &&
-                  <option value="setup:funnel">{ui("Tailscale Funnel · 去配置", "Tailscale Funnel · Set up")}</option>}
-                {!cloud && !s.addresses.some(u => backendAddressKind(u) === "lan-http") &&
-                  <option value="setup:lan">{ui("局域网 HTTP · 去配置", "LAN HTTP · Set up")}</option>}
-                {!cloud && s.tailscale && !s.tailscale.privateAddress &&
-                  <option value="setup:private">{ui("Tailscale 私网 · 去配置", "Private Tailscale · Set up")}</option>}
-                {!cloud && networkPanel && !s.tailscale &&
-                  <option value="setup:private">{ui("Tailscale 私网 · 查看状态", "Private Tailscale · View status")}</option>}
-                {(networkPanel || !s.addresses.some(u => publicCandidate(u, s))) &&
-                  <option value="setup:https">{ui("公网 HTTPS · 去配置", "Public HTTPS · Set up")}</option>}
-              </select>
-            </label>
-            {!configured && <p>
-              {backendAddressKind(address) === "lan-http" && <span className="warn-text">{LAN_WARNING} </span>}
-              {cloud && !s.mobile && <strong>{ui("请确认云端助理能从公网访问此地址。", "Verify public reachability from the cloud assistant. ")}</strong>}
-              {!address
-                ? ui("尚未配置可用的远程地址", "No usable remote address configured")
-                : s.probes.get(address) === ui("实例不匹配", "Hub mismatch")
-                  ? ui("实例不匹配", "Hub mismatch")
-                  : !available
-                    ? ui("当前后端未声明外部访问，只能预览配置", "External access unconfirmed. Preview only.")
-                    : s.probes.get(address) || ui("尚未验证可达性", "Reachability unverified")}
-              <button type="button" className="link" onClick={() => configureNetwork()}>
-                {ui("去配置网络接入", "Configure network")}
-              </button>
-            </p>}
-          </>
+        {activeGroupAgents.length > 0 && (
+          <label>
+            {ui("Agent 授权身份", "Agent identity")}
+            <select
+              aria-label={ui("Agent 授权身份", "Agent identity")}
+              value={selectedAgentId}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setSelectedAgentId(nextId);
+                const found = activeGroupAgents.find((g) => g.agent_id === nextId);
+                if (found) {
+                  setSelectedScopes([...found.scopes]);
+                  setSyncPolicy(
+                    found.sync_policy
+                      ? {
+                          ...found.sync_policy,
+                          schedule_times: [...(found.sync_policy.schedule_times || [])],
+                        }
+                      : {
+                          ...DEFAULT_TOKEN_SYNC_POLICY,
+                          schedule_times: [...DEFAULT_TOKEN_SYNC_POLICY.schedule_times],
+                        },
+                  );
+                } else {
+                  setSelectedScopes([...agentPresets[0].scopes]);
+                  setSyncPolicy({
+                    ...DEFAULT_TOKEN_SYNC_POLICY,
+                    schedule_times: [...DEFAULT_TOKEN_SYNC_POLICY.schedule_times],
+                  });
+                }
+              }}
+            >
+              <option value="">{ui("新建独立 Agent 身份", "Create new Agent identity")}</option>
+              {activeGroupAgents.map((g) => (
+                <option key={g.agent_id} value={g.agent_id}>
+                  {ui("复用已有权限 · ", "Reuse existing grant · ")}{g.display_name || g.name}
+                </option>
+              ))}
+            </select>
+          </label>
         )}
-        {remote && !cloud && !canIssue && hint(ui("优先选择局域网或私网。如果客户端在公网，再选 HTTPS。", "Choose LAN or private access. Select public HTTPS only if needed."))}
-        {s.mobile ? (
-          <div className="picks accessMethods">
-            <button className="pick" disabled={!generic} onClick={() => start("mcp", "MCP")}>
-              <span>{ui("普通 MCP 接入", "Standard MCP")}
-                <small>{ui("示例 · ", "Examples · ")}{cloud ? "Muse, Dots, Today" : native.map(x => clientLabel(x.id)).join(", ") || "Codex, Cursor"}
-                  {" · "}{generic ? ui("需支持 Streamable HTTP 和 Bearer 令牌", "Requires Streamable HTTP and Bearer tokens") : ui("MCP 已停用或不可用", "MCP unavailable")}</small>
-              </span>
-              {generic && <Icon name="chevron-right" size={16} />}
-            </button>
-            <button className="pick" disabled={!skill} onClick={() => start(skillId, "Skill")}>
-              <span>{ui("Skill 接入", "Skill")}
-                <small>{ui("示例 · ", "Examples · ")}{cloud ? ui("小豆", "Bean") : "Codex, Claude Code"}
-                  {" · "}{skill ? ui("需支持 HTTP POST 和 Bearer 令牌", "Requires HTTP POST and Bearer tokens") : ui("Skill 已停用或不可用", "Skill unavailable")}</small>
-              </span>
-              {skill && <Icon name="chevron-right" size={16} />}
-            </button>
+        {remote && groupCenters.length > 1 && (
+          <label>
+            {ui("目标记忆中心", "Target memory hub")}
+            <select
+              aria-label={ui("目标记忆中心", "Target memory hub")}
+              value={selectedHubId}
+              onChange={(e) => {
+                collapseOAuth();
+                setSelectedHubId(e.target.value);
+                setSelectedRemoteUrl("");
+              }}
+            >
+              {groupCenters.map((gc) => {
+                const addrs = filterGroupCenterAddresses(gc, cloud);
+                const statusTag = !gc.online
+                  ? ui("离线", "Offline")
+                  : addrs.length
+                    ? cloud
+                      ? ui("支持公网", "Public ready")
+                      : ui("在线", "Online")
+                    : cloud
+                      ? ui("仅私网/局域网", "Private/LAN only")
+                      : ui("无远程入口", "No remote endpoint");
+                return (
+                  <option key={gc.instance_id} value={gc.instance_id}>
+                    {(gc.display_name || gc.instance_id.slice(0, 8)) + (gc.is_local ? ui("（当前中心）", " (this hub)") : "") + " · " + statusTag}
+                  </option>
+                );
+              })}
+            </select>
+          </label>
+        )}
+        {chosenOtherHub ? (
+          <div className="llm-card" style={{ marginTop: 8, display: "grid", gap: 8 }}>
+            <b>{ui("前往目标中心完成授权：", "Authorize on target hub: ")}{chosenOtherHub.display_name || chosenOtherHub.instance_id.slice(0, 8)}</b>
+            <small>{ui("实例：", "Instance: ")}{chosenOtherHub.instance_id}</small>
+            <small>
+              {chosenOtherHub.online ? ui("状态：在线", "Status: Online") : ui("状态：离线", "Status: Offline")}
+            </small>
+            {otherHubAddrs.length > 0 ? (
+              <>
+                <label>
+                  {ui("目标中心入口地址", "Target hub endpoint")}
+                  <select
+                    aria-label={ui("目标中心入口地址", "Target hub endpoint")}
+                    value={otherHubUrl}
+                    onChange={(e) => setSelectedRemoteUrl(e.target.value)}
+                  >
+                    {otherHubAddrs.map((a) => {
+                      const lbl =
+                        a.kind === "tailscale_funnel"
+                          ? "Tailscale Funnel"
+                          : a.kind === "tailscale_private"
+                            ? ui("Tailscale 私网", "Private Tailscale")
+                            : a.kind === "lan_http"
+                              ? ui("局域网 HTTP", "LAN HTTP")
+                              : "HTTPS";
+                      return (
+                        <option key={a.url} value={a.url}>
+                          {lbl} · {a.url}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </label>
+                <small>
+                  {ui(
+                    "将在目标中心打开 Agent 接入页面，复用其原有登录、配对与配置生成能力。",
+                    "Opens Agent setup on the target hub, reusing its existing sign-in, pairing, and config generation.",
+                  )}
+                </small>
+                <div className="row" style={{ margin: 0, flexWrap: "wrap" }}>
+                  <a
+                    className="primary"
+                    href={buildAgentSetupUrl(otherHubUrl, cloud ? "cloud" : "remote", selectedAgentId || undefined)}
+                    target="_blank"
+                    rel="noreferrer"
+                    style={{ textDecoration: "none", display: "inline-flex", alignItems: "center", justifyContent: "center" }}
+                  >
+                    {ui("前往目标中心授权并生成配置", "Open target hub to authorize")}
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedHubId(localInstanceId);
+                      setSelectedRemoteUrl("");
+                    }}
+                  >
+                    {ui("切回当前中心", "Back to current hub")}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <>
+                <small className="warn-text">
+                  {cloud
+                    ? ui("该中心暂未开启公网 HTTPS 或 Tailscale Funnel 入口，无法供云端个人助理接入。", "This hub has no public HTTPS or Tailscale Funnel endpoint for cloud assistants.")
+                    : ui("该中心暂无可用的非回环入口。", "This hub has no reachable remote endpoint.")}
+                </small>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedHubId(localInstanceId);
+                    setSelectedRemoteUrl("");
+                  }}
+                >
+                  {ui("切回当前中心", "Back to current hub")}
+                </button>
+              </>
+            )}
           </div>
         ) : (
           <>
-            <small>{ui("以下为软件示例。HTTP 接入需支持 Bearer 令牌，MCP 使用 Streamable HTTP，Skill 使用 HTTP POST。", "Example clients only. HTTP setup requires Bearer tokens with Streamable HTTP for MCP or HTTP POST for Skill.")}</small>
-            <div className="picks">
-              {cloud ? (
-                <>
-                  {generic && ["Muse", "Dots", "Today"].map((label) => choice("mcp", label))}
-                  {skill && choice(skill.id, ui("小豆", "Bean"))}
-                </>
-              ) : native.map((x) => choice(x.id))}
-            </div>
-            <div className="generic">
-              {generic && choice("mcp", ui("其他 MCP 客户端", "Other MCP clients"))}
-              {skill && choice(skill.id)}
-            </div>
+            {remote && (
+              <>
+                <label>
+                  {s.mobile ? ui("远程地址", "Remote address") : ui("接入方式", "Connection method")}
+                  <select aria-label={ui("远程地址", "Remote address")} value={address} onChange={(e) => {
+                    if (e.target.value.startsWith("setup:")) configureNetwork(e.target.value.slice(6) as NetworkSetup);
+                    else { collapseOAuth(); select(e.target.value); }
+                  }}>
+                    {!address && <option value="" disabled>{s.mobile ? ui("请选择地址", "Choose an address") : ui("请选择接入方式", "Choose an access method")}</option>}
+                    {s.addresses.filter(u => !cloud || publicCandidate(u, s)).map(u => (
+                      <option key={u} value={u} disabled={s.probes.get(u) === ui("实例不匹配", "Hub mismatch")}>
+                        {backendAddressKind(u) === "lan-http" ? ui("局域网 HTTP", "LAN HTTP") : cloud && hasFunnel && isFunnel(u) ? "Tailscale Funnel" : u === s.tailscale?.privateAddress ? ui("Tailscale 私网", "Private Tailscale") : "HTTPS"} · {u}
+                      </option>
+                    ))}
+                    {cloud && !hasFunnel &&
+                      <option value="setup:funnel">{ui("Tailscale Funnel · 去配置", "Tailscale Funnel · Set up")}</option>}
+                    {!cloud && !s.addresses.some(u => backendAddressKind(u) === "lan-http") &&
+                      <option value="setup:lan">{ui("局域网 HTTP · 去配置", "LAN HTTP · Set up")}</option>}
+                    {!cloud && s.tailscale && !s.tailscale.privateAddress &&
+                      <option value="setup:private">{ui("Tailscale 私网 · 去配置", "Private Tailscale · Set up")}</option>}
+                    {!cloud && networkPanel && !s.tailscale &&
+                      <option value="setup:private">{ui("Tailscale 私网 · 查看状态", "Private Tailscale · View status")}</option>}
+                    {(networkPanel || !s.addresses.some(u => publicCandidate(u, s))) &&
+                      <option value="setup:https">{ui("公网 HTTPS · 去配置", "Public HTTPS · Set up")}</option>}
+                  </select>
+                </label>
+                {!configured && <p>
+                  {backendAddressKind(address) === "lan-http" && <span className="warn-text">{LAN_WARNING} </span>}
+                  {cloud && !s.mobile && <strong>{ui("请确认云端助理能从公网访问此地址。", "Verify public reachability from the cloud assistant. ")}</strong>}
+                  {!address
+                    ? ui("尚未配置可用的远程地址", "No usable remote address configured")
+                    : s.probes.get(address) === ui("实例不匹配", "Hub mismatch")
+                      ? ui("实例不匹配", "Hub mismatch")
+                      : !available
+                        ? ui("当前后端未声明外部访问，只能预览配置", "External access unconfirmed. Preview only.")
+                        : s.probes.get(address) || ui("尚未验证可达性", "Reachability unverified")}
+                  <button type="button" className="link" onClick={() => configureNetwork()}>
+                    {ui("去配置网络接入", "Configure network")}
+                  </button>
+                </p>}
+              </>
+            )}
+            {remote && !cloud && !canIssue && hint(ui("优先选择局域网或私网。如果客户端在公网，再选 HTTPS。", "Choose LAN or private access. Select public HTTPS only if needed."))}
+            {s.mobile ? (
+              <div className="picks accessMethods">
+                <button className="pick" disabled={!generic} onClick={() => start("mcp", "MCP")}>
+                  <span>{ui("普通 MCP 接入", "Standard MCP")}
+                    <small>{ui("示例 · ", "Examples · ")}{cloud ? "Muse, Dots, Today" : native.map(x => clientLabel(x.id)).join(", ") || "Codex, Cursor"}
+                      {" · "}{generic ? ui("需支持 Streamable HTTP 和 Bearer 令牌", "Requires Streamable HTTP and Bearer tokens") : ui("MCP 已停用或不可用", "MCP unavailable")}</small>
+                  </span>
+                  {generic && <Icon name="chevron-right" size={16} />}
+                </button>
+                <button className="pick" disabled={!skill} onClick={() => start(skillId, "Skill")}>
+                  <span>{ui("Skill 接入", "Skill")}
+                    <small>{ui("示例 · ", "Examples · ")}{cloud ? ui("小豆", "Bean") : "Codex, Claude Code"}
+                      {" · "}{skill ? ui("需支持 HTTP POST 和 Bearer 令牌", "Requires HTTP POST and Bearer tokens") : ui("Skill 已停用或不可用", "Skill unavailable")}</small>
+                  </span>
+                  {skill && <Icon name="chevron-right" size={16} />}
+                </button>
+              </div>
+            ) : (
+              <>
+                <small>{ui("以下为软件示例。HTTP 接入需支持 Bearer 令牌，MCP 使用 Streamable HTTP，Skill 使用 HTTP POST。", "Example clients only. HTTP setup requires Bearer tokens with Streamable HTTP for MCP or HTTP POST for Skill.")}</small>
+                <div className="picks">
+                  {cloud ? (
+                    <>
+                      {generic && ["Muse", "Dots", "Today"].map((label) => choice("mcp", label))}
+                      {skill && choice(skill.id, ui("小豆", "Bean"))}
+                    </>
+                  ) : native.map((x) => choice(x.id))}
+                </div>
+                <div className="generic">
+                  {generic && choice("mcp", ui("其他 MCP 客户端", "Other MCP clients"))}
+                  {skill && choice(skill.id)}
+                </div>
+              </>
+            )}
           </>
         )}
         </fieldset>
-        {(remote || issuer) && oauthRow}
-        {!clients.length && <p>{ui("此中心暂无可用接入方式。", "No connection methods are available on this hub.")}</p>}
+        {!chosenOtherHub && (remote || issuer) && oauthRow}
+        {!chosenOtherHub && !clients.length && <p>{ui("此中心暂无可用接入方式。", "No connection methods are available on this hub.")}</p>}
       </AccessDialog>
     );
   const sameScopeSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
@@ -370,24 +581,55 @@ export function AgentSetup({
     <AccessDialog key="grant" title={display + ui(" 接入", " setup")} busy={action.busy} close={close} grant>
       <div className="grantLayout">
         <fieldset className="grantFields" disabled={action.busy}>
-          <div className="scope-editor">
-            <h3>{ui("使用方式", "Usage")}</h3>
-            <Usage
-              current={currentPreset}
-              choose={(p) => {
-                setUsage(p);
-                setSelectedScopes([...p.scopes]);
-              }}
-            />
-            <h3>{ui("按类目权限", "Category permissions")}</h3>
-            <CategoryMatrix scopes={selectedScopes} onChange={setSelectedScopes} />
-            <SyncPolicyEditor
-              scopes={selectedScopes}
-              value={syncPolicy}
-              onChange={setSyncPolicy}
-              disabled={action.busy}
-            />
-          </div>
+          {selectedGroupAgent ? (
+            <div className="scope-editor" style={{ display: "grid", gap: 6 }}>
+              <h3>{ui("沿用的组内授权", "Inherited group grant")}</h3>
+              <small>
+                {ui("Agent 身份：", "Agent identity: ")}
+                <strong>{selectedGroupAgent.display_name || selectedGroupAgent.name}</strong>
+              </small>
+              <small>
+                {ui("权限范围：", "Scopes: ")}
+                {selectedGroupAgent.scopes.join(" · ")}
+              </small>
+              {Array.isArray(selectedGroupAgent.allowed_sources) && (
+                <small>
+                  {ui("来源限制：", "Sources: ")}
+                  {selectedGroupAgent.allowed_sources.length
+                    ? selectedGroupAgent.allowed_sources.join("、")
+                    : ui("空（不返回任何来源）", "Empty (no sources)")}
+                </small>
+              )}
+              <small>
+                {ui("上报策略：", "Sync policy: ")}
+                {describeSyncPolicy(selectedGroupAgent.sync_policy ?? undefined, selectedGroupAgent.scopes)}
+              </small>
+              <small className="inline-muted">
+                {ui(
+                  "将沿用已有 Agent 的权限与上报策略；如需修改请在 Agent 管理页统一编辑。",
+                  "This endpoint inherits the existing Agent's permissions and sync policy. Edit them from Agent management.",
+                )}
+              </small>
+            </div>
+          ) : (
+            <div className="scope-editor">
+              <h3>{ui("使用方式", "Usage")}</h3>
+              <Usage
+                current={currentPreset}
+                choose={(p) => {
+                  setSelectedScopes([...p.scopes]);
+                }}
+              />
+              <h3>{ui("按类目权限", "Category permissions")}</h3>
+              <CategoryMatrix scopes={selectedScopes} onChange={setSelectedScopes} />
+              <SyncPolicyEditor
+                scopes={selectedScopes}
+                value={syncPolicy}
+                onChange={setSyncPolicy}
+                disabled={action.busy}
+              />
+            </div>
+          )}
           <h3>{ui("客户端配置", "Client configuration")}</h3>
           <label>
             {ui("连接协议", "Protocol")}
@@ -442,7 +684,12 @@ export function AgentSetup({
           <h3>{ui("本次授权", "This grant")}</h3>
           <div aria-live="polite" data-testid="effective-visibility-banner">
             <small>{ui("使用方式", "Usage")}</small>
-            <p>{usage.label}</p>
+            <p>
+              {selectedGroupAgent
+                ? ui("沿用已有授权", "Inherited grant")
+                : agentPresets.find((p) => p.id === currentPreset)?.label ||
+                  ui("自定义 4 类目权限", "Custom category permissions")}
+            </p>
             <small>{ui("共享范围", "Shared data")}</small>
             <p>{range}</p>
             <small>{ui("上报策略", "Sync policy")}</small>
@@ -501,12 +748,21 @@ export function AgentSetup({
                 )
                   return ui("远程地址或网络状态已变化，请重新选择接入方式。", "Address or network changed. Select a connection method again.");
               }
-              const result = await c.createToken({
-                client,
-                name: name.trim(),
-                scopes: selectedScopes,
-                sync_policy: syncPolicy,
-              });
+              const result = await c.createToken(
+                selectedAgentId
+                  ? {
+                      client,
+                      name: name.trim(),
+                      scopes: [],
+                      agent_id: selectedAgentId,
+                    }
+                  : {
+                      client,
+                      name: name.trim(),
+                      scopes: selectedScopes,
+                      sync_policy: syncPolicy,
+                    },
+              );
               if (!result.ok || !result.token) throw Error();
               c.invalidateTargetCache(s.target.id);
               show(config);

@@ -20,6 +20,7 @@ import {
   fullLocalTime,
   llmBadge,
   normalizeResourcePacks,
+  sameLlmEndpoint,
   type Model,
 } from "./domain";
 import { useAction, useRead } from "./hooks";
@@ -491,14 +492,47 @@ export function Models({ s, mobile }: { s: Session; mobile?: boolean }) {
   const plugins = useRead((a) => s.client.getPlugins(a, { independent: true }));
   const action = useAction();
   const slots = [ui("主接入点", "Primary endpoint"), ui("备用接入点", "Backup endpoint")];
-  const [slot, choose] = useState(slots[0]);
+  const primarySlot = slots[0];
+  const backupSlot = slots[1];
+  const [slot, choose] = useState(primarySlot);
+  const isBackupSlot = slot === backupSlot;
   const blank = { provider: "openai", url: "", model: "" };
   const drafts = useRef(new Map(s.drafts));
+  const touchedSlots = useRef(new Set<string>());
   const [draft, edit] = useState<Model>(s.drafts.get(slot) || blank);
   const [secret, key] = useState("");
   const [models, setModels] = useState<string[]>([]);
   const lookup = useAction();
   const [guidedDraft, setGuidedDraft] = useState<GuidedSettings | null>(null);
+  const active = llmStatus.data;
+
+  useEffect(() => {
+    if (active?.configured && active.provider && active.base_url && active.model) {
+      if (!s.drafts.has(primarySlot) && !touchedSlots.current.has(primarySlot)) {
+        const hydrated: Model = {
+          provider: active.provider,
+          url: active.base_url.replace(/\/+$/, ""),
+          model: active.model,
+        };
+        s.drafts.set(primarySlot, hydrated);
+        drafts.current.set(primarySlot, hydrated);
+        if (slot === primarySlot) edit(hydrated);
+      }
+    }
+    const backup = active?.backup;
+    if (backup?.configured && backup.provider && backup.base_url && backup.model) {
+      if (!s.drafts.has(backupSlot) && !touchedSlots.current.has(backupSlot)) {
+        const hydrated: Model = {
+          provider: backup.provider,
+          url: backup.base_url.replace(/\/+$/, ""),
+          model: backup.model,
+        };
+        s.drafts.set(backupSlot, hydrated);
+        drafts.current.set(backupSlot, hydrated);
+        if (slot === backupSlot) edit(hydrated);
+      }
+    }
+  }, [active, backupSlot, primarySlot, s.drafts, slot]);
 
   useEffect(() => {
     if (guided.data) {
@@ -534,11 +568,31 @@ export function Models({ s, mobile }: { s: Session; mobile?: boolean }) {
     stored.url === draft.url &&
     stored.provider === draft.provider &&
     stored.model === draft.model;
-  function change(next: Model) {
+  const slotSecretEntry = s.draftSecrets.get(slot);
+  const inheritedDraftSecret =
+    slotSecretEntry && sameLlmEndpoint(slotSecretEntry.provider, slotSecretEntry.url, draft.provider, draft.url)
+      ? slotSecretEntry.secret
+      : "";
+  const activeForSlot = isBackupSlot ? active?.backup : active;
+  const matchesActiveKey = Boolean(
+    (activeForSlot?.configured &&
+      activeForSlot.has_api_key &&
+      sameLlmEndpoint(activeForSlot.provider, activeForSlot.base_url, draft.provider, draft.url)) ||
+      (active?.configured &&
+        active.has_api_key &&
+        sameLlmEndpoint(active.provider, active.base_url, draft.provider, draft.url)),
+  );
+  const hasSavedKey = Boolean(inheritedDraftSecret || matchesActiveKey);
+  function change(next: Model, markTouched = true) {
+    if (markTouched) touchedSlots.current.add(slot);
+    const endpointChanged = !sameLlmEndpoint(next.provider, next.url, draft.provider, draft.url);
     drafts.current.set(slot, next);
     edit(next);
-    if (next.url !== draft.url || next.provider !== draft.provider) {
+    if (endpointChanged) {
       key("");
+      s.draftSecrets.delete(slot);
+    }
+    if (next.url !== draft.url || next.provider !== draft.provider) {
       lookup.clear();
       setModels([]);
     }
@@ -546,11 +600,14 @@ export function Models({ s, mobile }: { s: Session; mobile?: boolean }) {
   const preset = LLM_PRESETS.find(p => p.provider === draft.provider && (p.provider !== "openai" || p.url === draft.url));
   async function fetchModels() {
     const { url, local } = endpoint(draft.url);
-    if (!local && !confirm(ui("将向此地址发送密钥以获取模型列表，不发送记忆。继续？", "Send the API key to this endpoint to list models? No memories will be sent.") + "\n" + url)) return;
     setModels([]);
     try {
       const result = await s.client.listLlmModels({
-        provider: draft.provider, base_url: url, api_key: secret || undefined, consent: !local,
+        ...(isBackupSlot ? { slot: "backup" as const } : {}),
+        provider: draft.provider,
+        base_url: url,
+        api_key: secret.trim() || inheritedDraftSecret || undefined,
+        consent: !local,
       });
       setModels(result.models);
       if (!result.models.length) return ui("没有可选模型，请手填模型名称。", "No models found. Enter a model name.");
@@ -558,7 +615,6 @@ export function Models({ s, mobile }: { s: Session; mobile?: boolean }) {
       return ui("获取失败，请检查地址和密钥，或手填模型名称。", "Check the URL and key, or enter a model name manually.");
     }
   }
-  const active = llmStatus.data;
   const badge = active ? llmBadge(active) : null;
   const canDisable = Boolean(
     active?.enabled || active?.configured || state.data?.model_configured?.organize,
@@ -634,6 +690,33 @@ export function Models({ s, mobile }: { s: Session; mobile?: boolean }) {
                 </div>
               </dl>
             )}
+            {(active.backup?.configured || active.backup?.error) && (
+              <div className="split">
+                <div>
+                  <small>
+                    {ui("备用接入点", "Backup endpoint")}：
+                    {active.backup.configured
+                      ? ` ${active.backup.model} · ${active.backup.base_url}`
+                      : ` ${active.backup.error || ui("配置异常", "Invalid config")}`}
+                    {active.backup.has_api_key ? ` · ${ui("已保存（不显示明文）", "Saved (hidden)")}` : ""}
+                  </small>
+                </div>
+                <button
+                  disabled={action.busy}
+                  onClick={() =>
+                    action.run(async () => {
+                      await s.client.disableLlm("backup");
+                      s.draftSecrets.delete(backupSlot);
+                      state.reload();
+                      llmStatus.reload();
+                      return ui("已停用备用接入点", "Backup endpoint disabled");
+                    })
+                  }
+                >
+                  {ui("停用备用接入点", "Disable backup")}
+                </button>
+              </div>
+            )}
             {canDisable && (
               <div>
                 <button
@@ -642,6 +725,7 @@ export function Models({ s, mobile }: { s: Session; mobile?: boolean }) {
                     action.run(async () => {
                       await s.client.disableLlm();
                       s.approvals.clear();
+                      s.draftSecrets.clear();
                       state.reload();
                       llmStatus.reload();
                       return ui("已停用模型并清除本次授权记录", "Model disabled and grant cleared");
@@ -692,8 +776,13 @@ export function Models({ s, mobile }: { s: Session; mobile?: boolean }) {
             </label>
             <label>
               {ui("API 密钥", "API key")}
-              <input type="password" autoComplete="off" placeholder={ui("API 密钥（按需输入）", "API key (if required)")}
-                value={secret} onChange={(e) => { key(e.target.value); lookup.clear(); setModels([]); }} />
+              <input
+                type="password"
+                autoComplete="off"
+                placeholder={hasSavedKey ? ui("未修改", "Unchanged") : ui("API 密钥（按需输入）", "API key (if required)")}
+                value={secret}
+                onChange={(e) => { key(e.target.value); lookup.clear(); setModels([]); }}
+              />
             </label>
             <div className="settingHead">
               <label htmlFor="modelName">{ui("选择模型", "Choose model")}</label>
@@ -721,8 +810,12 @@ export function Models({ s, mobile }: { s: Session; mobile?: boolean }) {
                     url: endpoint(draft.url).url,
                     model: draft.model.trim(),
                   };
+                  const trimmedSecret = secret.trim();
+                  if (trimmedSecret) {
+                    s.draftSecrets.set(slot, { provider: model.provider, url: model.url, secret: trimmedSecret });
+                  }
                   s.drafts.set(slot, model);
-                  change(model);
+                  change(model, false);
                   return ui("已保存到本次会话，未切换模型或授权外发", "Saved for this session. Model and sharing unchanged.");
                 })
               }
@@ -739,26 +832,19 @@ export function Models({ s, mobile }: { s: Session; mobile?: boolean }) {
                       action.run(async () => {
                         const id = approvalKey(stored),
                           { local } = endpoint(stored.url);
-                        if (
-                          !local &&
-                          !s.approvals.has(id) &&
-                          !confirm(
-                            ui("启用后，后端可将待整理的原文和记忆发送到 ", "The server may send original text and memories to ") +
-                              stored.url +
-                              "（" +
-                              stored.model +
-                              ui("），包括自动整理。确认授权此接入点？", "), including automatic runs. Authorize this endpoint?"),
-                          )
-                        )
-                          return ui("未切换，未新增授权", "No switch or new grant");
+                        const effectiveKey = secret.trim() || inheritedDraftSecret || "";
                         const result = await s.client.configureLlm({
+                          ...(isBackupSlot ? { slot: "backup" as const } : {}),
                           provider: stored.provider,
                           model: stored.model,
                           base_url: stored.url,
-                          api_key: secret,
+                          api_key: effectiveKey,
                           consent: !local,
                         });
                         if (!result.ok || !result.configured) throw Error();
+                        if (effectiveKey) {
+                          s.draftSecrets.set(slot, { provider: stored.provider, url: stored.url, secret: effectiveKey });
+                        }
                         if (!local) s.approvals.add(id);
                         key("");
                         state.reload();
@@ -774,13 +860,13 @@ export function Models({ s, mobile }: { s: Session; mobile?: boolean }) {
                     onClick={() =>
                       action.run(async () => {
                         const { local } = endpoint(stored.url);
-                        if (!local && !confirm(ui("向以下地址发送测试请求和密钥？", "Send a test request and key to this endpoint?") + "\n" + stored.url)) return;
                         const res = await s.client.testLlm({
+                          ...(isBackupSlot ? { slot: "backup" as const } : {}),
                           consent: !local,
                           provider: stored.provider,
                           model: stored.model,
                           base_url: stored.url,
-                          api_key: secret || undefined,
+                          api_key: secret.trim() || inheritedDraftSecret || undefined,
                         });
                         return res.ok
                           ? (english ? `Connected (${res.model}): ${res.reply.slice(0, 60)}` : `连接正常（${res.model}）：${res.reply.slice(0, 60)}`)

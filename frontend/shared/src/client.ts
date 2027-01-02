@@ -910,14 +910,14 @@ export class MemoBatonClient {
     });
   }
 
-  async disableLlm(): Promise<LlmConfigResult> {
+  async disableLlm(slot?: "primary" | "backup"): Promise<LlmConfigResult> {
     return this.requestJson<LlmConfigResult>("POST", "/api/admin/llm/disable", {
       headers: {
         Accept: "application/json",
         "Content-Type": "application/json",
         "X-MemoBaton-Admin": "1",
       },
-      body: JSON.stringify({}),
+      body: JSON.stringify(slot ? { slot } : {}),
       guardTracked: false,
     });
   }

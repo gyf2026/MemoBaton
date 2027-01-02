@@ -2,12 +2,13 @@
 
 mod secrets;
 
-use crate::store::{Store, StoreError, KV_LLM_CONFIG};
+use crate::store::{Store, StoreError, KV_LLM_BACKUP_CONFIG, KV_LLM_CONFIG};
 use serde::{Deserialize, Serialize};
 use std::future::Future;
 use std::net::IpAddr;
 use std::pin::Pin;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 pub const DEFAULT_LLM_TIMEOUT_SECS: u64 = 120;
 
@@ -67,10 +68,7 @@ impl LlmConfig {
     }
 
     fn validate_endpoint(&self, require_model: bool) -> Result<(), LlmError> {
-        let invalid = || LlmError {
-            code: "invalid_input",
-            message: "模型配置无效，请检查提供方、名称、服务地址及密钥格式".into(),
-        };
+        let invalid = || LlmError::new("invalid_input", "模型配置无效，请检查提供方、名称、服务地址及密钥格式");
         let base = self.effective_base_url();
         let url = reqwest::Url::parse(&base).map_err(|_| invalid())?;
         if self.provider.trim().is_empty() || (require_model && self.model.trim().is_empty())
@@ -85,10 +83,7 @@ impl LlmConfig {
             return Err(invalid());
         }
         if !self.consent && self.requires_consent() {
-            return Err(LlmError {
-                code: "consent_required",
-                message: "使用非本机模型前需要明确同意".into(),
-            });
+            return Err(LlmError::new("consent_required", "使用非本机模型前需要明确同意"));
         }
         Ok(())
     }
@@ -155,7 +150,15 @@ fn decode(raw: &str) -> Result<SavedModel, StoreError> {
 }
 
 pub(crate) fn read_model_setting(store: &Store) -> Result<ModelSetting, StoreError> {
-    let Some(raw) = store.get_kv(KV_LLM_CONFIG)? else {
+    read_model_setting_at(store, KV_LLM_CONFIG)
+}
+
+pub(crate) fn read_backup_model_setting(store: &Store) -> Result<ModelSetting, StoreError> {
+    read_model_setting_at(store, KV_LLM_BACKUP_CONFIG)
+}
+
+fn read_model_setting_at(store: &Store, kv_key: &str) -> Result<ModelSetting, StoreError> {
+    let Some(raw) = store.get_kv(kv_key)? else {
         return Ok(ModelSetting::Unset);
     };
     // Previous Rust builds wrote an empty string on explicit disable.
@@ -186,13 +189,25 @@ pub fn migrate_llm_secret(store: &Store) -> Result<(), StoreError> {
     if !raw.is_empty() {
         let old = decode(&raw)?;
         if !old.cfg.api_key.is_empty() && old.secret_id.is_none() {
-            publish(store, Some(&old.cfg), None, Some(&raw))?;
+            publish_at(store, KV_LLM_CONFIG, Some(&old.cfg), None, Some(&raw))?;
         }
     }
     Ok(())
 }
 
 pub fn save_llm_config(store: &Store, cfg: Option<&LlmConfig>) -> Result<(), StoreError> {
+    save_llm_config_at(store, KV_LLM_CONFIG, cfg)
+}
+
+pub fn save_backup_llm_config(store: &Store, cfg: Option<&LlmConfig>) -> Result<(), StoreError> {
+    save_llm_config_at(store, KV_LLM_BACKUP_CONFIG, cfg)
+}
+
+fn save_llm_config_at(
+    store: &Store,
+    kv_key: &str,
+    cfg: Option<&LlmConfig>,
+) -> Result<(), StoreError> {
     if store.read_only {
         return Err(StoreError::ReadOnly);
     }
@@ -201,14 +216,15 @@ pub fn save_llm_config(store: &Store, cfg: Option<&LlmConfig>) -> Result<(), Sto
     }
     let _guard = CONFIG_WRITE.lock().unwrap();
     let previous = store
-        .get_kv(KV_LLM_CONFIG)?
+        .get_kv(kv_key)?
         .and_then(|s| decode(&s).ok())
         .and_then(|c| c.secret_id);
-    publish(store, cfg, previous.as_deref(), None)
+    publish_at(store, kv_key, cfg, previous.as_deref(), None)
 }
 
-fn publish(
+fn publish_at(
     store: &Store,
+    kv_key: &str,
     cfg: Option<&LlmConfig>,
     previous: Option<&str>,
     legacy: Option<&str>,
@@ -232,7 +248,7 @@ fn publish(
         };
         match legacy {
             Some(old) => store.replace_legacy_llm_config(old, &raw),
-            None => store.set_kv(KV_LLM_CONFIG, &raw),
+            None => store.set_kv(kv_key, &raw),
         }
     })();
     if let Err(e) = result {
@@ -410,6 +426,51 @@ pub struct LlmReply {
 pub struct LlmError {
     pub code: &'static str,
     pub message: String,
+    pub retry_after_secs: Option<u64>,
+}
+
+impl LlmError {
+    pub fn new(code: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            retry_after_secs: None,
+        }
+    }
+
+    pub fn with_retry_after(
+        code: &'static str,
+        message: impl Into<String>,
+        retry_after_secs: Option<u64>,
+    ) -> Self {
+        Self {
+            code,
+            message: message.into(),
+            retry_after_secs,
+        }
+    }
+
+    pub fn is_authorization_changed(&self) -> bool {
+        self.code == "authorization_changed"
+    }
+
+    pub fn is_immediate_failover(&self) -> bool {
+        matches!(self.code, "auth_error" | "content_filter" | "output_limit")
+    }
+}
+
+pub fn parse_retry_after_header(headers: &reqwest::header::HeaderMap) -> Option<u64> {
+    let raw = headers.get(reqwest::header::RETRY_AFTER)?.to_str().ok()?.trim();
+    if let Ok(secs) = raw.parse::<u64>() {
+        return Some(secs.clamp(1, 300));
+    }
+    if let Ok(dt) = chrono::DateTime::parse_from_rfc2822(raw) {
+        let diff = (dt.with_timezone(&chrono::Utc) - chrono::Utc::now()).num_seconds();
+        if diff > 0 {
+            return Some((diff as u64).clamp(1, 300));
+        }
+    }
+    None
 }
 
 impl std::fmt::Display for LlmError {
@@ -419,6 +480,132 @@ impl std::fmt::Display for LlmError {
 }
 
 impl std::error::Error for LlmError {}
+
+#[derive(Debug)]
+pub struct PrimaryHealthState {
+    pub primary_key: String,
+    pub consecutive_failures: u32,
+    pub cooldown_until: Option<Instant>,
+    pub backup_key: String,
+    pub backup_consecutive_failures: u32,
+    pub backup_cooldown_until: Option<Instant>,
+    pub base_backoff: Duration,
+}
+
+impl Default for PrimaryHealthState {
+    fn default() -> Self {
+        Self {
+            primary_key: String::new(),
+            consecutive_failures: 0,
+            cooldown_until: None,
+            backup_key: String::new(),
+            backup_consecutive_failures: 0,
+            backup_cooldown_until: None,
+            base_backoff: Duration::from_secs(2),
+        }
+    }
+}
+
+impl PrimaryHealthState {
+    pub fn reset(&mut self) {
+        self.consecutive_failures = 0;
+        self.cooldown_until = None;
+    }
+
+    pub fn reset_backup(&mut self) {
+        self.backup_consecutive_failures = 0;
+        self.backup_cooldown_until = None;
+    }
+
+    pub fn sync_primary_key(&mut self, key: &str) {
+        if self.primary_key != key {
+            self.primary_key = key.to_string();
+            self.reset();
+        }
+    }
+
+    pub fn sync_backup_key(&mut self, key: &str) {
+        if self.backup_key != key {
+            self.backup_key = key.to_string();
+            self.reset_backup();
+        }
+    }
+
+    pub fn record_success(&mut self) {
+        self.reset();
+    }
+
+    pub fn record_backup_success(&mut self) {
+        self.reset_backup();
+    }
+
+    fn compute_cooldown(&self, failures: u32, retry_after_secs: Option<u64>) -> Duration {
+        let shift = failures.saturating_sub(1).min(8);
+        let mult = 1u32.checked_shl(shift).unwrap_or(u32::MAX);
+        let backoff = self
+            .base_backoff
+            .saturating_mul(mult)
+            .min(Duration::from_secs(300));
+        retry_after_secs
+            .map(|s| Duration::from_secs(s.clamp(1, 300)))
+            .unwrap_or(backoff)
+    }
+
+    pub fn record_failure(&mut self, retry_after_secs: Option<u64>) -> (u32, Duration) {
+        self.consecutive_failures = self.consecutive_failures.saturating_add(1);
+        let cooldown = self.compute_cooldown(self.consecutive_failures, retry_after_secs);
+        self.cooldown_until = Some(Instant::now() + cooldown);
+        (self.consecutive_failures, cooldown)
+    }
+
+    pub fn record_backup_failure(&mut self, retry_after_secs: Option<u64>) -> Duration {
+        self.backup_consecutive_failures = self.backup_consecutive_failures.saturating_add(1);
+        let cooldown = self.compute_cooldown(self.backup_consecutive_failures, retry_after_secs);
+        self.backup_cooldown_until = Some(Instant::now() + cooldown);
+        cooldown
+    }
+
+    pub fn remaining_cooldown(&self, now: Instant) -> Option<Duration> {
+        self.cooldown_until
+            .and_then(|u| u.checked_duration_since(now))
+            .filter(|d| !d.is_zero())
+    }
+
+    pub fn remaining_backup_cooldown(&self, now: Instant) -> Option<Duration> {
+        self.backup_cooldown_until
+            .and_then(|u| u.checked_duration_since(now))
+            .filter(|d| !d.is_zero())
+    }
+
+    pub fn next_available_cooldown(&self, has_backup: bool, now: Instant) -> Option<Duration> {
+        let primary_rem = self.remaining_cooldown(now);
+        if !has_backup || self.consecutive_failures < 2 {
+            return primary_rem;
+        }
+        match (primary_rem, self.remaining_backup_cooldown(now)) {
+            (Some(p), Some(b)) => Some(p.min(b)),
+            _ => None,
+        }
+    }
+}
+
+pub enum ChatParseError {
+    Provider(LlmError),
+    InvalidOutput { message: String, model: String },
+}
+
+impl ChatParseError {
+    pub fn message(&self) -> &str {
+        match self {
+            ChatParseError::Provider(e) => &e.message,
+            ChatParseError::InvalidOutput { message, .. } => message,
+        }
+    }
+
+    pub fn is_provider(&self) -> bool {
+        matches!(self, ChatParseError::Provider(_))
+    }
+}
 
 pub trait LlmProvider: Send + Sync {
     fn is_local(&self) -> bool {
@@ -431,6 +618,257 @@ pub trait LlmProvider: Send + Sync {
         max_tokens: Option<u32>,
         temperature: Option<f32>,
     ) -> BoxFuture<'a, Result<LlmReply, LlmError>>;
+    fn failover_parts(
+        &self,
+    ) -> Option<(
+        &dyn LlmProvider,
+        Option<&dyn LlmProvider>,
+        &Arc<Mutex<PrimaryHealthState>>,
+    )> {
+        None
+    }
+}
+
+pub struct FailoverLlmProvider {
+    primary: Arc<dyn LlmProvider>,
+    backup: Option<Arc<dyn LlmProvider>>,
+    health: Arc<Mutex<PrimaryHealthState>>,
+}
+
+impl FailoverLlmProvider {
+    pub fn new(
+        primary: Arc<dyn LlmProvider>,
+        backup: Option<Arc<dyn LlmProvider>>,
+        health: Arc<Mutex<PrimaryHealthState>>,
+    ) -> Self {
+        Self {
+            primary,
+            backup,
+            health,
+        }
+    }
+}
+
+impl LlmProvider for FailoverLlmProvider {
+    fn is_local(&self) -> bool {
+        self.primary.is_local()
+    }
+
+    fn model_name(&self) -> String {
+        self.primary.model_name()
+    }
+
+    fn failover_parts(
+        &self,
+    ) -> Option<(
+        &dyn LlmProvider,
+        Option<&dyn LlmProvider>,
+        &Arc<Mutex<PrimaryHealthState>>,
+    )> {
+        Some((
+            self.primary.as_ref(),
+            self.backup.as_deref(),
+            &self.health,
+        ))
+    }
+
+    fn chat<'a>(
+        &'a self,
+        messages: &'a [ChatMessage],
+        max_tokens: Option<u32>,
+        temperature: Option<f32>,
+    ) -> BoxFuture<'a, Result<LlmReply, LlmError>> {
+        Box::pin(async move {
+            chat_and_parse(self, messages, max_tokens, temperature, |_| Ok::<(), String>(()))
+                .await
+                .map(|(_, reply)| reply)
+                .map_err(|err| match err {
+                    ChatParseError::Provider(e) => e,
+                    ChatParseError::InvalidOutput { message, .. } => {
+                        LlmError::new("invalid_output", message)
+                    }
+                })
+        })
+    }
+}
+
+fn truncate_for_correction(raw: &str, max_chars: usize) -> String {
+    let trimmed = raw.trim();
+    if trimmed.chars().count() <= max_chars {
+        trimmed.to_string()
+    } else {
+        let mut s: String = trimmed.chars().take(max_chars).collect();
+        s.push('…');
+        s
+    }
+}
+
+async fn call_single_with_format_retry<T, F>(
+    single: &dyn LlmProvider,
+    messages: &[ChatMessage],
+    max_tokens: Option<u32>,
+    temperature: Option<f32>,
+    parse: &mut F,
+) -> Result<(T, LlmReply), ChatParseError>
+where
+    F: FnMut(&str) -> Result<T, String>,
+{
+    let reply = single
+        .chat(messages, max_tokens, temperature)
+        .await
+        .map_err(ChatParseError::Provider)?;
+    let first_err = match parse(&reply.text) {
+        Ok(val) => return Ok((val, reply)),
+        Err(err) => err,
+    };
+    let mut retry_messages = messages.to_vec();
+    retry_messages.push(ChatMessage::assistant(truncate_for_correction(
+        &reply.text,
+        2000,
+    )));
+    retry_messages.push(ChatMessage::user(format!(
+        "上一次输出无法按要求解析（错误：{first_err}）。请保留原有要求与输入材料，修正上述格式或字段问题后重新输出完整结果。"
+    )));
+    let reply2 = single
+        .chat(&retry_messages, max_tokens, temperature)
+        .await
+        .map_err(ChatParseError::Provider)?;
+    match parse(&reply2.text) {
+        Ok(val) => Ok((val, reply2)),
+        Err(second_err) => Err(ChatParseError::InvalidOutput {
+            message: second_err,
+            model: reply2.model,
+        }),
+    }
+}
+
+async fn call_backup_if_ready<T, F>(
+    backup: &dyn LlmProvider,
+    health: &Arc<Mutex<PrimaryHealthState>>,
+    messages: &[ChatMessage],
+    max_tokens: Option<u32>,
+    temperature: Option<f32>,
+    parse: &mut F,
+) -> Result<(T, LlmReply), ChatParseError>
+where
+    F: FnMut(&str) -> Result<T, String>,
+{
+    if let Some(rem) = health.lock().unwrap().remaining_backup_cooldown(Instant::now()) {
+        let secs = rem.as_secs().max(1);
+        return Err(ChatParseError::Provider(LlmError::with_retry_after(
+            "backup_cooldown",
+            format!("备用模型冷却中，{secs} 秒后重试"),
+            Some(secs),
+        )));
+    }
+    match call_single_with_format_retry(backup, messages, max_tokens, temperature, parse).await {
+        Ok(res) => {
+            health.lock().unwrap().record_backup_success();
+            Ok(res)
+        }
+        Err(ChatParseError::Provider(err)) => {
+            if !err.is_authorization_changed() {
+                health.lock().unwrap().record_backup_failure(err.retry_after_secs);
+            }
+            Err(ChatParseError::Provider(err))
+        }
+        Err(other) => Err(other),
+    }
+}
+
+pub async fn chat_and_parse<T, F>(
+    provider: &dyn LlmProvider,
+    messages: &[ChatMessage],
+    max_tokens: Option<u32>,
+    temperature: Option<f32>,
+    mut parse: F,
+) -> Result<(T, LlmReply), ChatParseError>
+where
+    F: FnMut(&str) -> Result<T, String>,
+{
+    let Some((primary, backup_opt, health)) = provider.failover_parts() else {
+        return call_single_with_format_retry(provider, messages, max_tokens, temperature, &mut parse)
+            .await;
+    };
+
+    let (in_cooldown, failures, rem_secs) = {
+        let h = health.lock().unwrap();
+        match h.remaining_cooldown(Instant::now()) {
+            Some(rem) => (true, h.consecutive_failures, rem.as_secs().max(1)),
+            None => (false, h.consecutive_failures, 0),
+        }
+    };
+    if in_cooldown {
+        if failures >= 2 {
+            if let Some(backup) = backup_opt {
+                return call_backup_if_ready(
+                    backup,
+                    health,
+                    messages,
+                    max_tokens,
+                    temperature,
+                    &mut parse,
+                )
+                .await;
+            }
+        }
+        return Err(ChatParseError::Provider(LlmError::with_retry_after(
+            "primary_cooldown",
+            format!("主模型冷却中，{rem_secs} 秒后重试"),
+            Some(rem_secs),
+        )));
+    }
+
+    match call_single_with_format_retry(primary, messages, max_tokens, temperature, &mut parse)
+        .await
+    {
+        Ok(res) => {
+            health.lock().unwrap().record_success();
+            Ok(res)
+        }
+        Err(ChatParseError::Provider(err)) if err.is_authorization_changed() => {
+            Err(ChatParseError::Provider(err))
+        }
+        Err(ChatParseError::InvalidOutput { message, model }) => {
+            if let Some(backup) = backup_opt {
+                call_backup_if_ready(
+                    backup,
+                    health,
+                    messages,
+                    max_tokens,
+                    temperature,
+                    &mut parse,
+                )
+                .await
+            } else {
+                Err(ChatParseError::InvalidOutput { message, model })
+            }
+        }
+        Err(ChatParseError::Provider(err)) => {
+            let (failures, _cooldown) = health.lock().unwrap().record_failure(err.retry_after_secs);
+            if let Some(backup) = backup_opt {
+                let immediate = err.is_immediate_failover();
+                if failures >= 2 || immediate {
+                    if immediate {
+                        let mut h = health.lock().unwrap();
+                        if h.consecutive_failures < 2 {
+                            h.consecutive_failures = 2;
+                        }
+                    }
+                    return call_backup_if_ready(
+                        backup,
+                        health,
+                        messages,
+                        max_tokens,
+                        temperature,
+                        &mut parse,
+                    )
+                    .await;
+                }
+            }
+            Err(ChatParseError::Provider(err))
+        }
+    }
 }
 
 pub struct OpenAiCompatLlmProvider {
@@ -450,10 +888,7 @@ pub(crate) async fn openai_model_ids(
     if let Some(key) = api_key {
         request = request.bearer_auth(key);
     }
-    let failed = || LlmError {
-        code: "model_list_unavailable",
-        message: "无法获取模型列表，可手动填写模型名称".into(),
-    };
+    let failed = || LlmError::new("model_list_unavailable", "无法获取模型列表，可手动填写模型名称");
     let mut response = request.send().await.map_err(|_| failed())?;
     if !response.status().is_success() {
         return Err(failed());
@@ -492,10 +927,7 @@ impl OpenAiCompatLlmProvider {
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(DEFAULT_LLM_TIMEOUT_SECS))
             .build()
-            .map_err(|e| LlmError {
-                code: "upstream_error",
-                message: format!("failed to build HTTP client: {e}"),
-            })?;
+            .map_err(|e| LlmError::new("upstream_error", format!("failed to build HTTP client: {e}")))?;
         let api_key = {
             let k = cfg.api_key.trim();
             if k.is_empty() {
@@ -519,7 +951,7 @@ impl OpenAiCompatLlmProvider {
         let url = format!("{}/models", provider.endpoint.trim_end_matches("/chat/completions"));
         let request = provider.client.get(url);
         if !authorized() {
-            return Err(LlmError { code: "authorization_changed", message: "模型授权已变更".into() });
+            return Err(LlmError::new("authorization_changed", "模型授权已变更"));
         }
         openai_model_ids(request, provider.api_key.as_deref()).await
     }
@@ -561,33 +993,37 @@ impl LlmProvider for OpenAiCompatLlmProvider {
                 req = req.bearer_auth(key);
             }
             if self.allowed.as_ref().is_some_and(|check| !check()) {
-                return Err(LlmError {
-                    code: "authorization_changed",
-                    message: "模型已停用或授权已变更".into(),
-                });
+                return Err(LlmError::new("authorization_changed", "模型已停用或授权已变更"));
             }
-            let transport_error = |error: reqwest::Error| LlmError {
-                code: "upstream_error",
-                message: if error.is_timeout() {
-                    format!("模型请求超过 {DEFAULT_LLM_TIMEOUT_SECS} 秒，原文保留待重试")
-                } else {
-                    "模型请求失败，请检查接入点".into()
-                },
+            let transport_error = |error: reqwest::Error| {
+                LlmError::new(
+                    "upstream_error",
+                    if error.is_timeout() {
+                        format!("模型请求超过 {DEFAULT_LLM_TIMEOUT_SECS} 秒，原文保留待重试")
+                    } else {
+                        "模型请求失败，请检查接入点".into()
+                    },
+                )
             };
             let resp = req.send().await.map_err(transport_error)?;
             let status = resp.status();
             if !status.is_success() {
-                return Err(LlmError {
-                    code: "upstream_error",
-                    message: format!("模型接口返回 HTTP {}", status.as_u16()),
-                });
+                let code_num = status.as_u16();
+                let retry_after = parse_retry_after_header(resp.headers());
+                let (code, ra) = match code_num {
+                    429 => ("rate_limited", retry_after),
+                    401 | 403 => ("auth_error", None),
+                    _ => ("upstream_error", retry_after),
+                };
+                return Err(LlmError::with_retry_after(
+                    code,
+                    format!("模型接口返回 HTTP {code_num}"),
+                    ra,
+                ));
             }
             let text_body = resp.text().await.map_err(transport_error)?;
-            let parsed: serde_json::Value =
-                serde_json::from_str(&text_body).map_err(|_| LlmError {
-                    code: "upstream_error",
-                    message: "模型响应不是有效 JSON".into(),
-                })?;
+            let parsed: serde_json::Value = serde_json::from_str(&text_body)
+                .map_err(|_| LlmError::new("upstream_error", "模型响应不是有效 JSON"))?;
             // Never copy URLs, raw replies, or arbitrary provider fields to the queue.
             let reason = parsed.pointer("/choices/0/finish_reason").and_then(|s| s.as_str());
             if matches!(reason, Some("length" | "max_tokens" | "content_filter")) {
@@ -600,17 +1036,16 @@ impl LlmProvider for OpenAiCompatLlmProvider {
                 } else {
                     ("output_limit", "模型输出被截断")
                 };
-                return Err(LlmError {
+                return Err(LlmError::new(
                     code,
-                    message: format!("{cause}（{}{usage}），原文保留待重试", reason.unwrap()),
-                });
+                    format!("{cause}（{}{usage}），原文保留待重试", reason.unwrap()),
+                ));
             }
             let content = parsed
                 .pointer("/choices/0/message/content")
                 .and_then(|v| v.as_str())
-                .ok_or_else(|| LlmError {
-                    code: "upstream_error",
-                    message: "模型响应缺少 choices[0].message.content".to_string(),
+                .ok_or_else(|| {
+                    LlmError::new("upstream_error", "模型响应缺少 choices[0].message.content")
                 })?;
             let model = parsed
                 .get("model")
@@ -644,12 +1079,7 @@ impl MockLlmProvider {
         let m = message.into();
         Self {
             model: model.into(),
-            handler: Box::new(move |_| {
-                Err(LlmError {
-                    code: "upstream_error",
-                    message: m.clone(),
-                })
-            }),
+            handler: Box::new(move |_| Err(LlmError::new("upstream_error", m.clone()))),
         }
     }
 
@@ -828,5 +1258,26 @@ mod tests {
             "deepseek",
             "https://api.deepseek.com/v1"
         ));
+    }
+
+    #[test]
+    fn parse_retry_after_header_handles_seconds_clamping_http_date_and_invalid() {
+        let mut h = reqwest::header::HeaderMap::new();
+        h.insert(reqwest::header::RETRY_AFTER, "15".parse().unwrap());
+        assert_eq!(parse_retry_after_header(&h), Some(15));
+
+        h.insert(reqwest::header::RETRY_AFTER, "9999".parse().unwrap());
+        assert_eq!(parse_retry_after_header(&h), Some(300));
+
+        h.insert(reqwest::header::RETRY_AFTER, "0".parse().unwrap());
+        assert_eq!(parse_retry_after_header(&h), Some(1));
+
+        let future = (chrono::Utc::now() + chrono::Duration::seconds(20)).to_rfc2822();
+        h.insert(reqwest::header::RETRY_AFTER, future.parse().unwrap());
+        let parsed = parse_retry_after_header(&h).expect("future HTTP-date");
+        assert!((10..=25).contains(&parsed), "unexpected delta: {parsed}");
+
+        h.insert(reqwest::header::RETRY_AFTER, "not-a-date".parse().unwrap());
+        assert_eq!(parse_retry_after_header(&h), None);
     }
 }

@@ -278,14 +278,23 @@ async fn configuration_change_wakes_backlog_and_retries_with_backoff() {
         post(move |axum::Json(body): axum::Json<Value>| async move {
             let sys = body["messages"][0]["content"].as_str().unwrap_or("");
             if sys.contains("Stage A") {
-                return axum::Json(json!({"choices":[{"message":{"content":"{\"paragraphs\":[]}"}}]}));
+                return (
+                    StatusCode::OK,
+                    axum::Json(json!({"choices":[{"message":{"content":"{\"paragraphs\":[]}"}}]})),
+                );
             }
-            let content = if seen.fetch_add(1, Ordering::SeqCst) == 0 {
-                "[]"
+            if seen.fetch_add(1, Ordering::SeqCst) == 0 {
+                // First attempt returns a transient provider error so the worker waits for backoff.
+                (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    axum::Json(json!({"error":"temporary outage"})),
+                )
             } else {
-                r#"[{"text":"synthetic summary"}]"#
-            };
-            axum::Json(json!({"choices":[{"message":{"content":content}}]}))
+                (
+                    StatusCode::OK,
+                    axum::Json(json!({"choices":[{"message":{"content":r#"[{"text":"synthetic summary"}]"#}}]})),
+                )
+            }
         }),
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -685,4 +694,141 @@ async fn cloud_speech_requires_owner_consent_and_never_follows_redirects() {
     }
     assert_eq!(hits.load(Ordering::SeqCst), 0);
     state.plugins.stop_all_workers();
+}
+
+#[tokio::test]
+async fn backup_model_persists_outside_sqlite_disables_independently_and_tests_slot_only() {
+    use axum::http::header;
+    use memobaton_core::store::KV_LLM_BACKUP_CONFIG;
+
+    let backup_auth = Arc::new(std::sync::Mutex::new(String::new()));
+    let ba = Arc::clone(&backup_auth);
+    let backup_hits = Arc::new(AtomicUsize::new(0));
+    let bh = Arc::clone(&backup_hits);
+    let mock_backup = Router::new().route(
+        "/v1/chat/completions",
+        post(move |headers: axum::http::HeaderMap| {
+            let ba = Arc::clone(&ba);
+            let bh = Arc::clone(&bh);
+            async move {
+                bh.fetch_add(1, Ordering::SeqCst);
+                *ba.lock().unwrap() = headers
+                    .get(header::AUTHORIZATION)
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or("")
+                    .to_string();
+                axum::Json(json!({
+                    "model": "backup-model",
+                    "choices": [{ "message": { "content": "BACKUP_OK" } }]
+                }))
+            }
+        }),
+    );
+    let listener_b = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base_b = format!("http://{}/v1", listener_b.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener_b, mock_backup).await.unwrap() });
+
+    let cfg = config();
+    let state = AppState::new(&cfg).unwrap();
+    state
+        .store
+        .insert_token("test-owner", "test-owner", &["owner"], "console")
+        .unwrap();
+    let router = build_router(state.clone());
+
+    // Save primary (pointing to unreachable port) and backup (pointing to live mock).
+    assert_eq!(
+        request(
+            &router,
+            "/api/admin/llm",
+            json!({
+                "provider": "ollama",
+                "model": "primary-model",
+                "base_url": "http://127.0.0.1:1/v1",
+                "api_key": "sk-primary-secret",
+                "consent": false
+            })
+        )
+        .await,
+        StatusCode::OK
+    );
+    assert_eq!(
+        request(
+            &router,
+            "/api/admin/llm",
+            json!({
+                "slot": "backup",
+                "provider": "custom",
+                "model": "backup-model",
+                "base_url": base_b,
+                "api_key": "sk-backup-secret",
+                "consent": false
+            })
+        )
+        .await,
+        StatusCode::OK
+    );
+
+    // SQLite must never contain plaintext backup key.
+    let raw_backup_kv = state.store.get_kv(KV_LLM_BACKUP_CONFIG).unwrap().unwrap();
+    assert!(!raw_backup_kv.contains("sk-backup-secret"));
+    assert!(raw_backup_kv.contains("secret_id"));
+
+    // Status exposes backup sanitized fields without secrets.
+    let (st, view) = get_json(&router, "/api/admin/llm", Some("test-owner")).await;
+    assert_eq!(st, StatusCode::OK);
+    assert_eq!(view["model"], "primary-model");
+    assert_eq!(view["backup"]["state"], "saved");
+    assert_eq!(view["backup"]["model"], "backup-model");
+    assert_eq!(view["backup"]["has_api_key"], true);
+    assert!(!view.to_string().contains("sk-backup-secret"));
+    assert!(!view.to_string().contains("sk-primary-secret"));
+
+    // Testing primary slot MUST NOT fail over to backup!
+    assert_eq!(
+        request(&router, "/api/admin/llm/test", json!({})).await,
+        StatusCode::BAD_GATEWAY
+    );
+    assert_eq!(backup_hits.load(Ordering::SeqCst), 0);
+
+    // Testing backup slot with empty api_key reuses saved backup key directly!
+    let (test_st, test_body) = admin_json(
+        &router,
+        "POST",
+        "/api/admin/llm/test",
+        json!({ "slot": "backup" }),
+        "test-owner",
+    )
+    .await;
+    assert_eq!(test_st, StatusCode::OK);
+    assert_eq!(test_body["reply"], "BACKUP_OK");
+    assert_eq!(backup_auth.lock().unwrap().as_str(), "Bearer sk-backup-secret");
+
+    // Reopen store/AppState (restart) -> backup config & secret remain usable.
+    state.plugins.stop_all_workers();
+    drop(router);
+    drop(state);
+    let restarted = AppState::new(&cfg).unwrap();
+    let restarted_router = build_router(restarted.clone());
+    let (st2, view2) = get_json(&restarted_router, "/api/admin/llm", Some("test-owner")).await;
+    assert_eq!(st2, StatusCode::OK);
+    assert_eq!(view2["backup"]["state"], "saved");
+    assert_eq!(view2["backup"]["has_api_key"], true);
+
+    // Disabling backup leaves primary intact.
+    assert_eq!(
+        request(
+            &restarted_router,
+            "/api/admin/llm/disable",
+            json!({ "slot": "backup" })
+        )
+        .await,
+        StatusCode::OK
+    );
+    let (_, view3) = get_json(&restarted_router, "/api/admin/llm", Some("test-owner")).await;
+    assert_eq!(view3["state"], "saved");
+    assert_eq!(view3["model"], "primary-model");
+    assert_eq!(view3["backup"]["state"], "disabled");
+
+    restarted.plugins.stop_all_workers();
 }

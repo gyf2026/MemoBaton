@@ -517,37 +517,34 @@ pub async fn polish_pending(
                 reference_context
             };
             let messages = build_polish_messages(&batch, effective_ref);
-            match provider.chat(&messages, Some(4096), Some(0.1)).await {
-                Ok(reply) => match parse_polish_response(&reply.text, &batch) {
-                    Ok(parsed) => {
-                        let model = if reply.model.is_empty() {
-                            provider.model_name()
-                        } else {
-                            reply.model.clone()
-                        };
-                        match save_polish_result(store, &batch, &parsed, &model, &to_iso(Utc::now())) {
-                            Ok((p, s, f)) => {
-                                result.polished_segments += p;
-                                result.skipped_segments += s;
-                                result.fallback_segments += f;
-                                result.batches += 1;
-                            }
-                            Err(e) => {
-                                result.ok = false;
-                                result.error = Some(e.to_string());
-                                break;
-                            }
+            match crate::llm::chat_and_parse(provider, &messages, Some(4096), Some(0.1), |text| {
+                parse_polish_response(text, &batch)
+            })
+            .await
+            {
+                Ok((parsed, reply)) => {
+                    let model = if reply.model.is_empty() {
+                        provider.model_name()
+                    } else {
+                        reply.model.clone()
+                    };
+                    match save_polish_result(store, &batch, &parsed, &model, &to_iso(Utc::now())) {
+                        Ok((p, s, f)) => {
+                            result.polished_segments += p;
+                            result.skipped_segments += s;
+                            result.fallback_segments += f;
+                            result.batches += 1;
+                        }
+                        Err(e) => {
+                            result.ok = false;
+                            result.error = Some(e.to_string());
+                            break;
                         }
                     }
-                    Err(err) => {
-                        result.ok = false;
-                        result.error = Some(err);
-                        break;
-                    }
-                },
+                }
                 Err(err) => {
                     result.ok = false;
-                    result.error = Some(err.message);
+                    result.error = Some(err.message().to_string());
                     break;
                 }
             }
@@ -766,5 +763,33 @@ mod tests {
             .map(|b| b.into_iter().map(|s| s.id).collect())
             .collect();
         assert_eq!(gap_ids, vec![vec![1, 2], vec![3, 4]]);
+    }
+
+    #[tokio::test]
+    async fn polish_pending_retries_once_on_invalid_json() {
+        let dir = std::env::temp_dir().join(format!(
+            "memobaton-polish-retry-{}",
+            crate::store::generate_uuid_v4()
+        ));
+        let store = Store::open(&dir, false).unwrap();
+        let now = Utc::now();
+        store
+            .insert_segment("mic", "device", now, now + chrono::Duration::seconds(3), Some("zh"), "明天开惠")
+            .unwrap();
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let calls_ref = std::sync::Arc::clone(&calls);
+        let mock = crate::llm::MockLlmProvider::with_fn("mock", move |msgs| {
+            if calls_ref.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                Ok("not json".into())
+            } else {
+                assert!(msgs.last().unwrap().content.contains("无法解析模型返回的润色结果"));
+                Ok(r#"{"paragraphs":[{"line":1,"text":"明天开会。"}],"skipped_lines":[]}"#.into())
+            }
+        });
+        let res = polish_pending(&store, &mock, "", None).await;
+        assert!(res.ok, "{:?}", res.error);
+        assert_eq!(res.polished_segments, 1);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

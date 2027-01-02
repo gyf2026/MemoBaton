@@ -567,16 +567,22 @@ pub async fn synthesize_profile(
         ChatMessage::system(SYNTHESIS_PROMPT),
         ChatMessage::user(prompt),
     ];
-    let resp = provider
-        .chat(&messages, Some(1024), Some(0.2))
-        .await
-        .map_err(|e| format!("画像综合整理失败: {e}"))?;
-    let cleaned = strip_code_fences(&strip_think_tags(&resp.text))
-        .trim()
-        .to_string();
-    if cleaned.is_empty() {
-        return Err("模型返回的画像摘要为空".to_string());
-    }
+    let (cleaned, _resp) = crate::llm::chat_and_parse(
+        provider,
+        &messages,
+        Some(1024),
+        Some(0.2),
+        |raw| {
+            let cleaned = strip_code_fences(&strip_think_tags(raw)).trim().to_string();
+            if cleaned.is_empty() {
+                Err("模型返回的画像摘要为空".to_string())
+            } else {
+                Ok(cleaned)
+            }
+        },
+    )
+    .await
+    .map_err(|e| format!("画像综合整理失败: {}", e.message()))?;
 
     let now = Utc::now();
     let details = json!({
@@ -720,6 +726,21 @@ mod tests {
         let third = synthesize_profile(&store, &mock, true).await.unwrap().unwrap();
         assert_ne!(third.memory_id, first.memory_id);
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+
+        // Empty output triggers 1 immediate retry.
+        let retry_calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let rc = std::sync::Arc::clone(&retry_calls);
+        let retry_mock = MockLlmProvider::with_fn("mock", move |msgs| {
+            if rc.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                Ok("   ".to_string())
+            } else {
+                assert!(msgs.last().unwrap().content.contains("画像摘要为空"));
+                Ok("- 工作流：重试后生成。".to_string())
+            }
+        });
+        let retried = synthesize_profile(&store, &retry_mock, true).await.unwrap().unwrap();
+        assert!(retried.text.contains("重试后生成"));
+        assert_eq!(retry_calls.load(std::sync::atomic::Ordering::SeqCst), 2);
 
         let _ = std::fs::remove_dir_all(&dir);
     }

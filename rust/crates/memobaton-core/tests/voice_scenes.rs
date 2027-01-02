@@ -716,7 +716,7 @@ async fn late_negation_reopens_one_scene_in_event_order_without_replaying_it() {
         let input = &msg[1].content;
         assert!(input.contains("周五交表") && input.contains("不对，取消周五"));
         Ok(
-            json!({"continue_previous":true,"summary":"改到周一","decisions":["周一交表"]})
+            json!({"continue_previous":true,"summary":"改到周一","decisions":["周一交表"],"my_todos":[]})
                 .to_string(),
         )
     }))));
@@ -975,7 +975,7 @@ async fn confirmed_task_is_preserved_on_model_revision() {
     )
     .unwrap();
     clip(&s, "desk", 4, "先别送了");
-    answer(&m, json!({"continue_previous":true,"summary":"暂缓交表"}));
+    answer(&m, json!({"continue_previous":true,"summary":"暂缓交表","my_todos":[]}));
     assert!(m.organize_now("manual").await.ok);
     assert_eq!(list()["items"][0]["voice_review_required"], true);
     assert_eq!(list()["items"][0]["title"], draft["title"]);
@@ -1103,7 +1103,7 @@ async fn restart_after_sixty_resumes_at_61_and_compares_backfill_before_or_after
         let result = m.organize_now("manual").await;
         assert!(!result.ok);
         assert_eq!((result.created_memories, result.pending), (2, 121));
-        assert_eq!(calls.load(Ordering::SeqCst), 6);
+        assert_eq!(calls.load(Ordering::SeqCst), 7);
         assert_eq!(m.load_watermarks().unwrap().values().next(), Some(&60));
         assert_eq!(
             result.status.items[0].detail.as_deref(),
@@ -1426,7 +1426,7 @@ async fn cross_device_late_capture_needs_positive_judgment_and_all_grants() {
             seen.fetch_add(1, Ordering::SeqCst);
             assert!(t.contains("phone") && t.contains("desk"));
             if decision == "failure" {
-                return Err(memobaton_core::llm::LlmError { code: "offline", message: "offline".into() });
+                return Err(memobaton_core::llm::LlmError::new("offline", "offline"));
             }
             if decision == "malformed" {
                 return Ok("broken".into());

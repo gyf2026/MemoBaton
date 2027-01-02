@@ -315,30 +315,25 @@ async function main() {
   };
   await save("primary");
   assert.equal(writes.length, 0);
-  let prompts = 0;
-  const accept = (d) => {
-    prompts++;
-    return d.accept();
+  let unexpectedDialogs = 0;
+  const rejectDialog = (d) => {
+    unexpectedDialogs++;
+    return d.dismiss();
   };
-  page.on("dialog", accept);
+  page.on("dialog", rejectDialog);
   await click("启用此接入点");
   await see("已应用 model");
   await click("启用此接入点");
   await see("已应用 model");
-  assert.equal(prompts, 1);
+  assert.equal(unexpectedDialogs, 0);
   await click("备用接入点");
   await save("backup");
   await click("启用此接入点");
   await see("已应用 model");
-  assert.equal(prompts, 2);
+  assert.equal(unexpectedDialogs, 0);
   assert(writes.every((x) => x.consent));
   assert.equal(writes.length, 3);
-  page.off("dialog", accept);
-  await save("cancel");
-  page.once("dialog", (d) => d.dismiss());
-  await click("启用此接入点");
-  await see("未新增授权");
-  assert.equal(writes.length, 3);
+  page.off("dialog", rejectDialog);
   // Real Rust backend loopback local LLM lifecycle: configure -> verify masked secret -> relogin persistence -> disable
   await page.unroute("**/api/admin/llm");
   const fakeKey = "sk-fake-secret-never-display";
@@ -368,6 +363,9 @@ async function main() {
   await see("已启用（本机处理）");
   await see("qwen2.5-local");
   await see("已保存（不显示明文）");
+  assert.equal(await page.getByPlaceholder("完整 API 地址").inputValue(), "http://127.0.0.1:11434");
+  assert.equal(await page.getByPlaceholder("模型名称").inputValue(), "qwen2.5-local");
+  assert.equal(await page.locator(".endpointFields [type=password]").getAttribute("placeholder"), "未修改");
   assert(!(await page.content()).includes(fakeKey), "plaintext api key leaked after relogin");
   assert.equal(await page.getByLabel(/相似度阈值/).count(), 0);
   const { config } = await (await fetch(semanticUrl, { headers })).json();

@@ -545,6 +545,7 @@ export interface AskResponse {
 }
 
 export interface LlmConfigInput {
+  slot?: "primary" | "backup";
   provider: string;
   model?: string;
   base_url?: string;
@@ -554,11 +555,26 @@ export interface LlmConfigInput {
 
 export interface LlmConfigResult {
   ok: boolean;
+  slot?: "primary" | "backup";
   configured: boolean;
   provider: string;
   model: string;
   base_url: string;
   has_api_key: boolean;
+}
+
+export interface LlmBackupStatus {
+  configured: boolean;
+  enabled: boolean;
+  state: "saved" | "disabled" | "unset" | "corrupt" | string;
+  provider: string;
+  model: string;
+  base_url: string;
+  is_local: boolean;
+  requires_consent: boolean;
+  consent: boolean;
+  has_api_key: boolean;
+  error: string | null;
 }
 
 export interface LlmStatusResponse {
@@ -574,6 +590,7 @@ export interface LlmStatusResponse {
   has_api_key: boolean;
   used_by: string[];
   error: string | null;
+  backup?: LlmBackupStatus;
 }
 
 export interface LlmTestResult {

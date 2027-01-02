@@ -22,6 +22,7 @@ pub const KV_INSTANCE_ID: &str = "core.instance_id";
 pub const KV_AGENT_ACCESS: &str = "access.agents";
 pub const KV_REQUIRE_TOKEN: &str = "access.require_token";
 pub const KV_LLM_CONFIG: &str = "llm.config";
+pub const KV_LLM_BACKUP_CONFIG: &str = "llm.backup_config";
 pub const KV_ORGANIZER_WATERMARKS: &str = "organizer.watermarks";
 pub const KV_TODOS: &str = "core.todos";
 pub const KV_TOKEN_SOURCES_PREFIX: &str = "token.sources.";

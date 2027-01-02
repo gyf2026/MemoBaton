@@ -27,7 +27,7 @@ const REQUIRED_TABLES: &[&str] = &[
 const SQLITE_MAGIC: &[u8; 16] = b"SQLite format 3\0";
 const SQLITE_HEADER_MIN_BYTES: u64 = 100;
 
-const SECRET_CONFIG_KV_KEYS: &[&str] = &["llm.config", "semantic.config.v1"];
+const SECRET_CONFIG_KV_KEYS: &[&str] = &["llm.config", "llm.backup_config", "semantic.config.v1"];
 const SECRET_FIELD_NAMES: &[&str] = &[
     "api_key",
     "apiKey",

@@ -2,8 +2,9 @@
 //! cross-batch continuation (`none`/`merge`/`split`), and background Tokio worker.
 
 use crate::llm::{
-    read_model_setting, strip_code_fences, ChatMessage, LlmConfig, LlmProvider, ModelSetting,
-    OpenAiCompatLlmProvider,
+    chat_and_parse, read_backup_model_setting, read_model_setting, strip_code_fences,
+    ChatMessage, ChatParseError, FailoverLlmProvider, LlmConfig, LlmProvider, ModelSetting,
+    OpenAiCompatLlmProvider, PrimaryHealthState,
 };
 use crate::project_organizer::ProjectOrganizer;
 use crate::store::{
@@ -107,15 +108,15 @@ struct OrganizedMemoryDraft {
     end_line: Option<usize>,
     scene: Option<Scene>,
     interaction: Option<Interaction>,
-    decisions: Vec<String>,
+    decisions: Option<Vec<String>>,
     decision_lines: Vec<usize>,
     next_lines: Vec<usize>,
-    my_todos: Vec<String>,
+    my_todos: Option<Vec<String>>,
     my_todo_lines: Vec<usize>,
-    their_commitments: Vec<String>,
+    their_commitments: Option<Vec<String>>,
     their_commitment_lines: Vec<usize>,
     #[serde(alias = "next_steps")]
-    next: Vec<String>,
+    next: Option<Vec<String>>,
     times: Vec<String>,
     people: Vec<String>,
     topics: Vec<String>,
@@ -166,6 +167,8 @@ pub struct OrganizeManager {
     max_chars_per_batch: AtomicUsize,
     commit_failpoint: Mutex<BatchCommitFailpoint>,
     provider_override: Mutex<Option<Arc<dyn LlmProvider>>>,
+    backup_provider_override: Mutex<Option<Arc<dyn LlmProvider>>>,
+    primary_health: Arc<Mutex<PrimaryHealthState>>,
     env_llm_config: Arc<Mutex<Option<LlmConfig>>>,
     queue: Mutex<QueueState>,
     run_lock: tokio::sync::Mutex<()>,
@@ -185,6 +188,8 @@ impl OrganizeManager {
             max_chars_per_batch: AtomicUsize::new(MAX_CHARS_PER_BATCH),
             commit_failpoint: Mutex::new(BatchCommitFailpoint::None),
             provider_override: Mutex::new(None),
+            backup_provider_override: Mutex::new(None),
+            primary_health: Arc::new(Mutex::new(PrimaryHealthState::default())),
             env_llm_config: Arc::new(Mutex::new(LlmConfig::from_env())),
             queue: Mutex::new(QueueState {
                 running: 0,
@@ -232,7 +237,47 @@ impl OrganizeManager {
 
     pub fn set_provider_override(self: &Arc<Self>, provider: Option<Arc<dyn LlmProvider>>) {
         *self.provider_override.lock().unwrap() = provider;
+        self.primary_health.lock().unwrap().reset();
         self.refresh_worker();
+    }
+
+    pub fn set_backup_provider_override(self: &Arc<Self>, provider: Option<Arc<dyn LlmProvider>>) {
+        *self.backup_provider_override.lock().unwrap() = provider;
+        self.primary_health.lock().unwrap().reset_backup();
+        self.refresh_worker();
+    }
+
+    pub fn set_retry_base_delay(&self, delay: Duration) {
+        self.primary_health.lock().unwrap().base_backoff = delay;
+    }
+
+    pub fn reset_primary_health(&self) {
+        self.primary_health.lock().unwrap().reset();
+    }
+
+    pub fn reset_backup_health(&self) {
+        self.primary_health.lock().unwrap().reset_backup();
+    }
+
+    fn next_retry_delay(&self, fallback_secs: u64) -> Duration {
+        let has_backup = self.backup_provider_override.lock().unwrap().is_some()
+            || self.effective_backup_llm_config().is_some();
+        let (rem, base) = {
+            let h = self.primary_health.lock().unwrap();
+            (
+                h.next_available_cooldown(has_backup, std::time::Instant::now()),
+                h.base_backoff,
+            )
+        };
+        if let Some(d) = rem {
+            return d + Duration::from_millis(5);
+        }
+        if base < Duration::from_secs(1) {
+            base.saturating_mul(fallback_secs.max(1) as u32)
+                .min(Duration::from_secs(300))
+        } else {
+            Duration::from_secs(fallback_secs.max(1))
+        }
     }
 
     fn authorized_config(store: &Store, env: &Mutex<Option<LlmConfig>>) -> Option<LlmConfig> {
@@ -246,8 +291,21 @@ impl OrganizeManager {
         Some(cfg)
     }
 
+    fn authorized_backup_config(store: &Store) -> Option<LlmConfig> {
+        let cfg = match read_backup_model_setting(store).ok()? {
+            ModelSetting::Saved(cfg) => cfg,
+            ModelSetting::Unset | ModelSetting::Disabled => return None,
+        };
+        cfg.validate().ok()?;
+        Some(cfg)
+    }
+
     pub fn effective_llm_config(&self) -> Option<LlmConfig> {
         Self::authorized_config(&self.store, &self.env_llm_config)
+    }
+
+    pub fn effective_backup_llm_config(&self) -> Option<LlmConfig> {
+        Self::authorized_backup_config(&self.store)
     }
 
     pub fn llm_status_snapshot(&self) -> Value {
@@ -296,7 +354,13 @@ impl OrganizeManager {
                 "error": error,
             })
         };
-        match read_model_setting(&self.store) {
+        let backup = match read_backup_model_setting(&self.store) {
+            Err(e) => empty("corrupt", Some(e.to_string())),
+            Ok(ModelSetting::Disabled) => empty("disabled", None),
+            Ok(ModelSetting::Saved(cfg)) => from_cfg("saved", &cfg),
+            Ok(ModelSetting::Unset) => empty("unset", None),
+        };
+        let mut primary = match read_model_setting(&self.store) {
             Err(e) => empty("corrupt", Some(e.to_string())),
             Ok(ModelSetting::Disabled) => empty("disabled", None),
             Ok(ModelSetting::Saved(cfg)) => from_cfg("saved", &cfg),
@@ -304,7 +368,11 @@ impl OrganizeManager {
                 Some(cfg) => from_cfg("env", cfg),
                 None => empty("unset", None),
             },
+        };
+        if let Some(obj) = primary.as_object_mut() {
+            obj.insert("backup".to_string(), backup);
         }
+        primary
     }
 
     pub fn permits_test(&self) -> bool {
@@ -322,21 +390,74 @@ impl OrganizeManager {
     }
 
     pub fn resolve_provider(&self) -> Result<Arc<dyn LlmProvider>, String> {
-        if let Some(p) = self.provider_override.lock().unwrap().clone() {
-            return self
-                .permits_test()
-                .then_some(p)
-                .ok_or_else(|| "模型不可用".into());
-        }
-        let cfg = self
-            .effective_llm_config()
-            .ok_or_else(|| "未配置语言模型".to_string())?;
-        let provider = OpenAiCompatLlmProvider::from_config(&cfg).map_err(|e| e.message)?;
-        let store = Arc::clone(&self.store);
-        let env = Arc::clone(&self.env_llm_config);
-        Ok(Arc::new(provider.with_authorization(move || {
-            Self::authorized_config(&store, &env).as_ref() == Some(&cfg)
-        })))
+        let (primary, primary_key): (Arc<dyn LlmProvider>, String) =
+            if let Some(p) = self.provider_override.lock().unwrap().clone() {
+                if !self.permits_test() {
+                    return Err("模型不可用".into());
+                }
+                let key = format!("override:{}", p.model_name());
+                (p, key)
+            } else {
+                let cfg = self
+                    .effective_llm_config()
+                    .ok_or_else(|| "未配置语言模型".to_string())?;
+                let key = format!(
+                    "saved:{}:{}:{}:{}",
+                    cfg.provider.trim().to_ascii_lowercase(),
+                    cfg.effective_base_url(),
+                    cfg.model.trim(),
+                    !cfg.api_key.trim().is_empty()
+                );
+                let provider = OpenAiCompatLlmProvider::from_config(&cfg).map_err(|e| e.message)?;
+                let store = Arc::clone(&self.store);
+                let env = Arc::clone(&self.env_llm_config);
+                let auth_cfg = cfg.clone();
+                (
+                    Arc::new(provider.with_authorization(move || {
+                        Self::authorized_config(&store, &env).as_ref() == Some(&auth_cfg)
+                    })),
+                    key,
+                )
+            };
+        self.primary_health.lock().unwrap().sync_primary_key(&primary_key);
+
+        let (backup, backup_key): (Option<Arc<dyn LlmProvider>>, String) =
+            if let Some(b) = self.backup_provider_override.lock().unwrap().clone() {
+                let key = format!("backup:override:{}", b.model_name());
+                (Some(b), key)
+            } else if let Some(bcfg) = self.effective_backup_llm_config() {
+                if let Ok(bp) = OpenAiCompatLlmProvider::from_config(&bcfg) {
+                    let key = format!(
+                        "backup:saved:{}:{}:{}:{}",
+                        bcfg.provider.trim().to_ascii_lowercase(),
+                        bcfg.effective_base_url(),
+                        bcfg.model.trim(),
+                        !bcfg.api_key.trim().is_empty()
+                    );
+                    let store = Arc::clone(&self.store);
+                    let auth_bcfg = bcfg.clone();
+                    (
+                        Some(Arc::new(bp.with_authorization(move || {
+                            matches!(
+                                read_model_setting(&store),
+                                Ok(ModelSetting::Unset | ModelSetting::Saved(_))
+                            ) && Self::authorized_backup_config(&store).as_ref() == Some(&auth_bcfg)
+                        }))),
+                        key,
+                    )
+                } else {
+                    (None, String::new())
+                }
+            } else {
+                (None, String::new())
+            };
+        self.primary_health.lock().unwrap().sync_backup_key(&backup_key);
+
+        Ok(Arc::new(FailoverLlmProvider::new(
+            primary,
+            backup,
+            Arc::clone(&self.primary_health),
+        )))
     }
 
     pub fn refresh_worker(self: &Arc<Self>) {
@@ -424,20 +545,26 @@ impl OrganizeManager {
             *slot = Some(rt.spawn(async move {
                 notify.notify_one();
                 let mut retry_secs = 2u64;
-                let mut last_review_attempt: Option<std::time::Instant> = None;
+                const AUX_REVIEW_INTERVAL: Duration = Duration::from_secs(6 * 3600);
+                let mut last_commitments_ok: Option<std::time::Instant> = None;
+                let mut last_focus_ok: Option<std::time::Instant> = None;
                 while !sf.load(Ordering::SeqCst) {
                     notify.notified().await;
                     if sf.load(Ordering::SeqCst) {
                         break;
                     }
                     this.drain_recording_flushes().await;
+                    let pending_projects_init =
+                        crate::project_organizer::list_pending_projects(&this.store)
+                            .map(|p| p.len())
+                            .unwrap_or(0);
                     if this.paused_flag.load(Ordering::SeqCst)
                         || !this.has_llm()
-                        || this.pending_count() == 0
+                        || (this.pending_count() == 0 && pending_projects_init == 0)
                     {
                         continue;
                     }
-                    if this.settle_secs.load(Ordering::SeqCst) > 0 {
+                    if this.pending_count() > 0 && this.settle_secs.load(Ordering::SeqCst) > 0 {
                         this.queue.lock().unwrap().queued = 1;
                         let entered = tokio::time::Instant::now();
                         loop {
@@ -474,6 +601,10 @@ impl OrganizeManager {
                         continue;
                     }
                     let pending_before = this.pending_count();
+                    let pending_projects_before =
+                        crate::project_organizer::list_pending_projects(&this.store)
+                            .map(|p| p.len())
+                            .unwrap_or(0);
                     let use_stage_a = this.provider_override.lock().unwrap().is_none();
                     let result = if use_stage_a {
                         this.polish_and_organize("auto", "").await
@@ -485,9 +616,10 @@ impl OrganizeManager {
                         && crate::guided::load_guided_settings(&this.store).auto_organize
                         && this.store.counts().is_ok_and(|c| c.memories >= 2)
                     {
-                        let cooldown_ok = last_review_attempt
-                            .is_none_or(|t| t.elapsed() >= Duration::from_secs(30 * 60));
-                        let review_due = cooldown_ok
+                        let commitments_due = last_commitments_ok
+                            .is_none_or(|t| t.elapsed() >= AUX_REVIEW_INTERVAL);
+                        let focus_due = last_focus_ok
+                            .is_none_or(|t| t.elapsed() >= AUX_REVIEW_INTERVAL)
                             && crate::voice_review::get_recent_focus(&this.store)
                                 .ok()
                                 .and_then(|s| s.updated_at)
@@ -496,27 +628,50 @@ impl OrganizeManager {
                                     (Utc::now() - dt.with_timezone(&Utc)).num_seconds() >= 6 * 3600
                                 })
                                 .unwrap_or(true);
-                        if review_due {
-                            last_review_attempt = Some(std::time::Instant::now());
-                            let _guard = this.run_lock.lock().await;
-                            if let Ok(provider) = this.resolve_provider() {
-                                let _ =
-                                    crate::voice_review::run_reviews(&this.store, provider.as_ref())
-                                        .await;
-                                let _ = crate::profile::synthesize_profile(
+                        let _guard = this.run_lock.lock().await;
+                        if let Ok(provider) = this.resolve_provider() {
+                            if commitments_due
+                                && crate::voice_review::review_commitments(
                                     &this.store,
                                     provider.as_ref(),
-                                    false,
                                 )
-                                .await;
+                                .await
+                                .is_ok()
+                            {
+                                last_commitments_ok = Some(std::time::Instant::now());
                             }
+                            if focus_due
+                                && crate::voice_review::review_recent_focus(
+                                    &this.store,
+                                    provider.as_ref(),
+                                )
+                                .await
+                                .is_ok()
+                            {
+                                last_focus_ok = Some(std::time::Instant::now());
+                            }
+                            // synthesize_profile checks its own watermark and retries naturally on failure.
+                            let _ = crate::profile::synthesize_profile(
+                                &this.store,
+                                provider.as_ref(),
+                                false,
+                            )
+                            .await;
                         }
                     }
                     let pending_after = this.pending_count();
-                    if pending_after > 0 && this.has_llm() && !this.is_paused() {
-                        let made_progress = result.ok && pending_after < pending_before;
+                    let pending_projects_after =
+                        crate::project_organizer::list_pending_projects(&this.store)
+                            .map(|p| p.len())
+                            .unwrap_or(0);
+                    let has_more = pending_after > 0 || pending_projects_after > 0;
+                    if has_more && this.has_llm() && !this.is_paused() {
+                        let made_progress = result.ok
+                            && (pending_after < pending_before
+                                || pending_projects_after < pending_projects_before);
                         if !made_progress {
-                            let delay = tokio::time::sleep(Duration::from_secs(retry_secs));
+                            let wait = this.next_retry_delay(retry_secs);
+                            let delay = tokio::time::sleep(wait);
                             tokio::pin!(delay);
                             loop {
                                 tokio::select! {
@@ -761,22 +916,27 @@ impl OrganizeManager {
         };
 
         if rows.is_empty() {
+            let mut proj_err: Option<String> = None;
             if recording.is_none()
                 && target.is_none()
                 && trigger != "rebuild_voice"
                 && !self.paused_flag.load(Ordering::SeqCst)
             {
-                let _ = self
+                let outcomes = self
                     .project_organizer
                     .organize_all_pending(&self.store, provider.as_ref(), 10)
                     .await;
+                proj_err = outcomes
+                    .into_iter()
+                    .find(|o| o.status == "failed")
+                    .and_then(|o| o.error);
             }
             return OrganizeRunResult {
-                ok: true,
+                ok: proj_err.is_none(),
                 created_memories: 0,
                 pending: 0,
                 status: self.status(),
-                error: None,
+                error: proj_err,
             };
         }
 
@@ -961,23 +1121,24 @@ impl OrganizeManager {
                     summary_messages(&prompt_lines, &rule_text, grouping, &part_hint, effective_ref);
                 let previous_details = previous.as_ref().and_then(|p| p.details.as_deref());
                 if let Some(prev) = &previous {
-                    messages[1]
-                        .content
-                        .push_str(&format!("\n\n前情章节（跨设备最近，可能需续接）：\n{}", prev.context()));
+                    messages[1].content.push_str(&format!(
+                        "\n\n前情章节（上一章节上下文）：\n{}",
+                        prev.context()
+                    ));
                 }
 
-                match provider.chat(&messages, Some(4096), Some(0.2)).await {
-                    Ok(reply) => {
-                        match parse_and_validate_drafts(&reply.text, &prompt_lines, chunk, previous_details) {
-                            Ok(mut drafts) => all_drafts.append(&mut drafts),
-                            Err(err) => {
-                                stage = "invalid_output";
-                                unit_err = Some(err);
-                                break;
-                            }
-                        }
+                match chat_and_parse(provider.as_ref(), &messages, Some(4096), Some(0.2), |text| {
+                    parse_and_validate_drafts(text, &prompt_lines, chunk, previous_details)
+                })
+                .await
+                {
+                    Ok((mut drafts, _reply)) => all_drafts.append(&mut drafts),
+                    Err(ChatParseError::InvalidOutput { message, .. }) => {
+                        stage = "invalid_output";
+                        unit_err = Some(message);
+                        break;
                     }
-                    Err(err) => {
+                    Err(ChatParseError::Provider(err)) => {
                         stage = "provider";
                         unit_err = Some(err.message);
                         break;
@@ -1457,10 +1618,10 @@ const VOICE_OUTPUT: &str = r#"
 {"continuation":"none|merge|split","merged":{...},"new_items":[{...}]}
 （也可直接返回 {"items":[{...}]}）
 每个章节对象字段：
-{"lines":[1,2],"title":"不超过 15 字的标题","summary":"1–3 句高度概括（多人长讨论最多 3–4 句）","scene":"work|meeting|chat|family|dispute","interaction":"conversation|commitment|monologue|dictation|ai_command","people":[],"topics":[],"keywords":[],"times":[],"decisions":[],"my_todos":[],"their_commitments":[],"next":[]}
+{"lines":[1,2],"title":"简洁标题","summary":"简洁完整的章节摘要","scene":"work|meeting|chat|family|dispute","interaction":"conversation|commitment|monologue|dictation|ai_command","people":[],"topics":[],"keywords":[],"times":[],"decisions":[],"my_todos":[],"their_commitments":[],"next":[]}
 可选提供 decision_lines / my_todo_lines / their_commitment_lines / next_lines（与对应列表等长，前情原项用 0）。
-continuation="none" 时全部新章节放 new_items（或 items）；"merge" 时整批续接上一章放 merged；"split" 时续接前段放 merged、新场景放 new_items。纯噪音无内容可用 {"lines":[3],"skip":true}。
-同一场对话或连续活动默认合为一个章节，仅在明显切换无关场景/话题时才拆分。summary 须高度概括核心主题与最终结论/决定/待办，合并重复与试探细节，不写流水账、不输出「无决定/无待办」「说话人待确认」等套话。scene 仅取 work|meeting|chat|family|dispute（工作交流/会议/闲聊/家庭/争论），都不明显匹配时留空。"#;
+continuation="none" 时全部新章节放 new_items（或 items）；"merge" 时整批续接上一章放 merged；"split" 时续接前段放 merged、新章节放 new_items。纯噪音或无实质内容可用 {"lines":[3],"skip":true}。
+scene 仅取 work|meeting|chat|family|dispute（工作交流/会议/闲聊/家庭/争论），不明显匹配时省略。"#;
 
 fn speaker_name(s: &SegmentItem) -> &str {
     if let Some(name) = s
@@ -1997,13 +2158,14 @@ fn parse_and_validate_drafts(
                 .chain(seg_refs.iter().map(|s| s.source.clone())),
         );
 
+        let has_items = |v: &Option<Vec<String>>| v.as_ref().is_some_and(|xs| !xs.is_empty());
         let conv = match item.interaction {
             Some(Interaction::Conversation | Interaction::Commitment) => true,
             None => {
                 prior["conversation"] == true
-                    || !item.my_todos.is_empty()
-                    || !item.their_commitments.is_empty()
-                    || !item.decisions.is_empty()
+                    || has_items(&item.my_todos)
+                    || has_items(&item.their_commitments)
+                    || has_items(&item.decisions)
                     || seg_refs
                         .iter()
                         .filter(|s| accountable(s))
@@ -2014,10 +2176,18 @@ fn parse_and_validate_drafts(
             }
             Some(Interaction::Monologue | Interaction::Dictation | Interaction::AiCommand) => false,
             Some(Interaction::Unknown) => {
-                !item.my_todos.is_empty() || !item.their_commitments.is_empty()
+                has_items(&item.my_todos) || has_items(&item.their_commitments)
             }
         };
 
+        let merge_meta = |vals: Vec<String>, field: &str| {
+            let cleaned = unique(vals);
+            if cleaned.is_empty() && item.continue_previous {
+                unique(previous(field))
+            } else {
+                cleaned
+            }
+        };
         let mut detail = json!({
             "lines": lines,
             "continue_previous": item.continue_previous && previous_details.is_some(),
@@ -2026,9 +2196,9 @@ fn parse_and_validate_drafts(
             "sources": sources,
             "segment_ids": seg_ids,
             "people": people,
-            "topics": unique(item.topics),
-            "keywords": unique(item.keywords),
-            "times": unique(item.times),
+            "topics": merge_meta(item.topics, "topics"),
+            "keywords": merge_meta(item.keywords, "keywords"),
+            "times": merge_meta(item.times, "times"),
         });
         let scene = item
             .scene
@@ -2053,42 +2223,61 @@ fn parse_and_validate_drafts(
             }
         }
 
-        if conv {
-            let (mine, proof) = graceful_actions(
-                &item.my_todos,
-                &item.my_todo_lines,
-                &lines,
-                prompt_lines,
-                true,
-                &prior,
-            );
-            if !mine.is_empty() {
+        if conv || item.continue_previous {
+            let (mine, proof) = match item.my_todos.as_deref() {
+                None if item.continue_previous => {
+                    let prev_mine: Vec<String> = previous("my_todos").collect();
+                    let prev_proof: Vec<Option<i64>> = prior["my_todo_evidence"]
+                        .as_array()
+                        .map(|arr| arr.iter().map(Value::as_i64).collect())
+                        .unwrap_or_default();
+                    (prev_mine, prev_proof)
+                }
+                None => (Vec::new(), Vec::new()),
+                Some(vals) => graceful_actions(
+                    vals,
+                    &item.my_todo_lines,
+                    &lines,
+                    prompt_lines,
+                    true,
+                    &prior,
+                ),
+            };
+            if !mine.is_empty() && !proof.is_empty() {
                 detail["my_todo_evidence"] = json!(proof);
             }
-            let (theirs, _) = graceful_actions(
-                &item.their_commitments,
-                &item.their_commitment_lines,
-                &lines,
-                prompt_lines,
-                false,
-                &prior,
-            );
-            let decisions = graceful_list(
-                item.decisions,
-                &item.decision_lines,
-                &lines,
-                prompt_lines,
-                &prior,
-                "decisions",
-            );
-            let next = graceful_list(
-                item.next,
-                &item.next_lines,
-                &lines,
-                prompt_lines,
-                &prior,
-                "next",
-            );
+            let theirs = match item.their_commitments.as_deref() {
+                None if item.continue_previous => previous("their_commitments").collect(),
+                None => Vec::new(),
+                Some(vals) => graceful_actions(
+                    vals,
+                    &item.their_commitment_lines,
+                    &lines,
+                    prompt_lines,
+                    false,
+                    &prior,
+                )
+                .0,
+            };
+            let decisions = match item.decisions {
+                None if item.continue_previous => previous("decisions").collect(),
+                None => Vec::new(),
+                Some(vals) => graceful_list(
+                    vals,
+                    &item.decision_lines,
+                    &lines,
+                    prompt_lines,
+                    &prior,
+                    "decisions",
+                ),
+            };
+            let next = match item.next {
+                None if item.continue_previous => previous("next").collect(),
+                None => Vec::new(),
+                Some(vals) => {
+                    graceful_list(vals, &item.next_lines, &lines, prompt_lines, &prior, "next")
+                }
+            };
             for (key, values) in [
                 ("my_todos", mine),
                 ("their_commitments", theirs),
@@ -2760,10 +2949,7 @@ mod tests {
             if n == 0 {
                 Ok(r#"{"continuation":"none","new_items":[{"title":"第一批","summary":"第一段摘要"}]}"#.into())
             } else {
-                Err(crate::llm::LlmError {
-                    code: "upstream_error",
-                    message: "simulated batch 2 timeout".into(),
-                })
+                Err(crate::llm::LlmError::new("upstream_error", "simulated batch 2 timeout"))
             }
         }))));
 
@@ -2814,5 +3000,599 @@ mod tests {
         assert!(cross_msgs[1].content.contains("转写（UTC）\n\n"));
         assert!(cross_msgs[1].content.contains("#1 [2026-12-31 23:59:50 phone 我] 跨天前"));
         assert!(cross_msgs[1].content.contains("#2 [2027-01-01 00:00:05 phone 我] 跨天后"));
+    }
+
+    #[tokio::test]
+    async fn autonomous_chaptering_supports_merge_split_none_and_keeps_history() {
+        let (dir, store) = temp_store("autonomous-chaptering");
+        let base = Utc.with_ymd_and_hms(2027, 1, 2, 10, 0, 0).unwrap();
+        let mgr = Arc::new(OrganizeManager::new(store.clone(), 0));
+
+        // Batch 1: initial chapter 1 with topics/keywords/times/decisions.
+        store
+            .insert_segment("mic", "device", base, base + chrono::Duration::seconds(10), Some("zh"), "讨论周五发布方案")
+            .unwrap();
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::fixed(
+            "mock",
+            r#"{"continuation":"none","new_items":[{"lines":[1],"title":"发布方案","summary":"初步定于周五发布","scene":"meeting","interaction":"conversation","topics":["发布"],"keywords":["灰度"],"times":["周五"],"decisions":["周五发布"]}]}"#,
+        ))));
+        assert_eq!(mgr.organize_now("manual").await.created_memories, 1);
+
+        // Batch 2 (45 min later — no fixed time cap!): still sees Chapter 1 (including interaction & people),
+        // returns merge omitting topics/keywords/times -> prior structured metadata preserved, decision updated.
+        let b2 = base + chrono::Duration::minutes(45);
+        store
+            .insert_segment("mic", "device", b2, b2 + chrono::Duration::seconds(10), Some("zh"), "发布改到下周一")
+            .unwrap();
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::with_fn("mock", |msgs| {
+            let user = &msgs[1].content;
+            assert!(user.contains("前情章节"));
+            assert!(user.contains("初步定于周五发布"));
+            assert!(user.contains("\"interaction\":\"conversation\""));
+            assert!(user.contains("\"people\":"));
+            Ok(r#"{"continuation":"merge","merged":{"lines":[1],"title":"发布方案","summary":"讨论后决定由周五改为下周一发布","scene":"meeting","interaction":"conversation","decisions":["下周一发布"]}}"#.into())
+        }))));
+        assert_eq!(mgr.organize_now("manual").await.created_memories, 0);
+        let (m1_after_merge, _) = store.get_conversation_context(1).unwrap().unwrap();
+        let d1: Value = serde_json::from_str(m1_after_merge.details.as_deref().unwrap()).unwrap();
+        assert_eq!(d1["topics"], json!(["发布"]));
+        assert_eq!(d1["keywords"], json!(["灰度"]));
+        assert_eq!(d1["times"], json!(["周五"]));
+        assert_eq!(d1["decisions"], json!(["下周一发布"]));
+
+        // Batch 3: split (first line wraps up Chapter 1, second starts Chapter 2).
+        let b3 = base + chrono::Duration::minutes(50);
+        store
+            .insert_segment("mic", "device", b3, b3 + chrono::Duration::seconds(10), Some("zh"), "确认周一十点放量")
+            .unwrap();
+        store
+            .insert_segment("mic", "device", b3 + chrono::Duration::seconds(20), b3 + chrono::Duration::seconds(30), Some("zh"), "陪孩子练拼音")
+            .unwrap();
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::fixed(
+            "mock",
+            r#"{"continuation":"split","merged":{"lines":[1],"title":"发布方案","summary":"最终确定下周一十点放量发布","scene":"meeting","decisions":["下周一十点放量"]},"new_items":[{"lines":[2],"title":"拼音练习","summary":"陪孩子练习拼音拼读","scene":"family"}]}"#,
+        ))));
+        assert_eq!(mgr.organize_now("manual").await.created_memories, 1);
+
+        // Batch 4 (2 min later — short interval independent event!): sees Chapter 2 (NOT Chapter 1),
+        // returns none with 2 distinct events -> creates Chapter 3 & Chapter 4; all earlier chapters survive.
+        let b4 = b3 + chrono::Duration::minutes(2);
+        store
+            .insert_segment("mic", "device", b4, b4 + chrono::Duration::seconds(10), Some("zh"), "顺手买牛奶")
+            .unwrap();
+        store
+            .insert_segment("mic", "device", b4 + chrono::Duration::seconds(15), b4 + chrono::Duration::seconds(25), Some("zh"), "给车预约保养")
+            .unwrap();
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::with_fn("mock", |msgs| {
+            let user = &msgs[1].content;
+            assert!(user.contains("拼音练习"));
+            assert!(!user.contains("下周一十点放量发布"));
+            Ok(r#"{"continuation":"none","new_items":[{"lines":[1],"title":"购物","summary":"买牛奶","scene":"chat"},{"lines":[2],"title":"保养","summary":"预约车辆保养","scene":"chat"}]}"#.into())
+        }))));
+        assert_eq!(mgr.organize_now("manual").await.created_memories, 2);
+
+        let policy = crate::access::ReadPolicy::anonymous_local();
+        let feed = store
+            .query_feed(
+                &policy,
+                &crate::store::FeedQuery {
+                    kind: Some("voice_timeline".into()),
+                    limit: 20,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        assert_eq!(feed.items.len(), 4);
+        let titles: Vec<String> = feed
+            .items
+            .iter()
+            .filter_map(|it| match it {
+                crate::store::FeedItem::Memory(m) => m.title.clone(),
+                _ => None,
+            })
+            .collect();
+        for expected in ["发布方案", "拼音练习", "购物", "保养"] {
+            assert!(titles.iter().any(|t| t == expected), "missing {expected} in {titles:?}");
+        }
+
+        drop(mgr);
+        drop(store);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn format_error_retries_once_with_error_hint_and_succeeds() {
+        let (dir, store) = temp_store("format-retry");
+        let base = Utc.with_ymd_and_hms(2027, 1, 2, 11, 0, 0).unwrap();
+        store
+            .insert_segment("mic", "device", base, base + chrono::Duration::seconds(10), Some("zh"), "讨论预算")
+            .unwrap();
+        let calls = Arc::new(AtomicUsize::new(0));
+        let calls_ref = Arc::clone(&calls);
+        let mgr = Arc::new(OrganizeManager::new(store.clone(), 0));
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::with_fn("primary", move |msgs| {
+            let n = calls_ref.fetch_add(1, Ordering::SeqCst);
+            if n == 0 {
+                Ok("not-json-at-all".into())
+            } else {
+                let last = &msgs.last().unwrap().content;
+                assert!(last.contains("无法解析模型返回的整理结果"), "missing error feedback: {last}");
+                assert!(msgs[1].content.contains("讨论预算"));
+                Ok(r#"{"continuation":"none","new_items":[{"lines":[1],"title":"预算","summary":"讨论预算"}]}"#.into())
+            }
+        }))));
+
+        let res = mgr.organize_now("manual").await;
+        assert!(res.ok, "{:?}", res.error);
+        assert_eq!(res.created_memories, 1);
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+        drop(mgr);
+        drop(store);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn primary_transient_failure_retries_primary_after_cooldown_without_touching_backup() {
+        let (dir, store) = temp_store("transient-cooldown");
+        let base = Utc.with_ymd_and_hms(2027, 1, 2, 12, 0, 0).unwrap();
+        store
+            .insert_segment("mic", "device", base, base + chrono::Duration::seconds(5), Some("zh"), "临时限流测试")
+            .unwrap();
+        let primary_calls = Arc::new(AtomicUsize::new(0));
+        let backup_calls = Arc::new(AtomicUsize::new(0));
+        let p_ref = Arc::clone(&primary_calls);
+        let b_ref = Arc::clone(&backup_calls);
+
+        let mgr = Arc::new(OrganizeManager::new(store.clone(), 0));
+        mgr.set_retry_base_delay(Duration::from_millis(30));
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::with_fn("primary", move |_| {
+            if p_ref.fetch_add(1, Ordering::SeqCst) == 0 {
+                Err(crate::llm::LlmError::new("rate_limited", "HTTP 429"))
+            } else {
+                Ok(r#"{"continuation":"none","new_items":[{"lines":[1],"title":"恢复","summary":"主模型恢复"}]}"#.into())
+            }
+        }))));
+        mgr.set_backup_provider_override(Some(Arc::new(MockLlmProvider::with_fn("backup", move |_| {
+            b_ref.fetch_add(1, Ordering::SeqCst);
+            Ok(r#"{"continuation":"none","new_items":[{"lines":[1],"title":"备用","summary":"备用模型"}]}"#.into())
+        }))));
+
+        let wait = tokio::time::timeout(Duration::from_secs(3), async {
+            while mgr.pending_count() > 0 {
+                tokio::time::sleep(Duration::from_millis(15)).await;
+            }
+        })
+        .await;
+        assert!(wait.is_ok(), "worker did not retry and recover");
+        assert_eq!(primary_calls.load(Ordering::SeqCst), 2);
+        assert_eq!(backup_calls.load(Ordering::SeqCst), 0);
+        assert_eq!(store.counts().unwrap().memories, 1);
+
+        drop(mgr);
+        drop(store);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn primary_persistent_failure_fails_over_to_backup_and_returns_after_cooldown() {
+        let (dir, store) = temp_store("failover-recovery");
+        crate::guided::save_guided_settings(
+            &store,
+            &crate::guided::GuidedSettings {
+                auto_organize: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let base = Utc.with_ymd_and_hms(2027, 1, 2, 13, 0, 0).unwrap();
+        let primary_up = Arc::new(AtomicBool::new(false));
+        let primary_calls = Arc::new(AtomicUsize::new(0));
+        let backup_calls = Arc::new(AtomicUsize::new(0));
+        let p_up = Arc::clone(&primary_up);
+        let p_calls = Arc::clone(&primary_calls);
+        let b_calls = Arc::clone(&backup_calls);
+
+        let mgr = Arc::new(OrganizeManager::new(store.clone(), 0));
+        mgr.set_retry_base_delay(Duration::from_millis(40));
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::with_fn("primary", move |_| {
+            p_calls.fetch_add(1, Ordering::SeqCst);
+            if p_up.load(Ordering::SeqCst) {
+                Ok(r#"{"continuation":"none","new_items":[{"lines":[1],"title":"主模型","summary":"主模型已恢复"}]}"#.into())
+            } else {
+                Err(crate::llm::LlmError::new("upstream_error", "HTTP 503"))
+            }
+        }))));
+        mgr.set_backup_provider_override(Some(Arc::new(MockLlmProvider::with_fn("backup", move |_| {
+            b_calls.fetch_add(1, Ordering::SeqCst);
+            Ok(r#"{"continuation":"none","new_items":[{"lines":[1],"title":"备用模型","summary":"备用接管"}]}"#.into())
+        }))));
+
+        // 1st manual call: primary failure #1 -> enters cooldown (40ms), no backup yet.
+        store
+            .insert_segment("mic", "device", base, base + chrono::Duration::seconds(5), Some("zh"), "第一段")
+            .unwrap();
+        assert!(!mgr.organize_now("manual").await.ok);
+        assert_eq!(primary_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(backup_calls.load(Ordering::SeqCst), 0);
+
+        // Immediate retry during 1st-failure cooldown MUST NOT bypass cooldown or call primary/backup!
+        let r_during = mgr.organize_now("manual").await;
+        assert!(!r_during.ok);
+        assert_eq!(primary_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(backup_calls.load(Ordering::SeqCst), 0);
+
+        // Wait for 1st cooldown to expire, then 2nd call tries primary -> fails #2 -> fails over to backup!
+        tokio::time::sleep(Duration::from_millis(60)).await;
+        let r2 = mgr.organize_now("manual").await;
+        assert!(r2.ok, "{:?}", r2.error);
+        assert_eq!(primary_calls.load(Ordering::SeqCst), 2);
+        assert_eq!(backup_calls.load(Ordering::SeqCst), 1);
+
+        // 3rd call while primary is still inside failover cooldown -> goes straight to backup!
+        let t2 = base + chrono::Duration::minutes(20);
+        store
+            .insert_segment("mic", "device", t2, t2 + chrono::Duration::seconds(5), Some("zh"), "第二段")
+            .unwrap();
+        let r3 = mgr.organize_now("manual").await;
+        assert!(r3.ok, "{:?}", r3.error);
+        assert_eq!(primary_calls.load(Ordering::SeqCst), 2);
+        assert_eq!(backup_calls.load(Ordering::SeqCst), 2);
+
+        // Wait for cooldown to expire, bring primary back up -> next batch tries primary first!
+        tokio::time::sleep(Duration::from_millis(120)).await;
+        primary_up.store(true, Ordering::SeqCst);
+        let t3 = base + chrono::Duration::minutes(40);
+        store
+            .insert_segment("mic", "device", t3, t3 + chrono::Duration::seconds(5), Some("zh"), "第三段")
+            .unwrap();
+        let r4 = mgr.organize_now("manual").await;
+        assert!(r4.ok, "{:?}", r4.error);
+        assert_eq!(primary_calls.load(Ordering::SeqCst), 3);
+        assert_eq!(backup_calls.load(Ordering::SeqCst), 2);
+        assert_eq!(store.counts().unwrap().memories, 3);
+
+        drop(mgr);
+        drop(store);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn both_models_unavailable_keeps_backlog_and_resumes_without_duplicates() {
+        let (dir, store) = temp_store("both-down-resume");
+        let base = Utc.with_ymd_and_hms(2027, 1, 2, 14, 0, 0).unwrap();
+        store
+            .insert_segment("mic", "device", base, base + chrono::Duration::seconds(5), Some("zh"), "积压测试")
+            .unwrap();
+        let up = Arc::new(AtomicBool::new(false));
+        let p_up = Arc::clone(&up);
+        let mgr = Arc::new(OrganizeManager::new(store.clone(), 0));
+        mgr.set_retry_base_delay(Duration::from_millis(30));
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::with_fn("primary", move |_| {
+            if p_up.load(Ordering::SeqCst) {
+                Ok(r#"{"continuation":"none","new_items":[{"lines":[1],"title":"恢复完成","summary":"积压已整理"}]}"#.into())
+            } else {
+                Err(crate::llm::LlmError::new("upstream_error", "primary down"))
+            }
+        }))));
+        mgr.set_backup_provider_override(Some(Arc::new(MockLlmProvider::failing("backup", "backup down"))));
+
+        // Fail once explicitly: backlog & watermarks stay intact.
+        assert!(!mgr.organize_now("manual").await.ok);
+        assert_eq!(mgr.pending_count(), 1);
+        assert_eq!(store.counts().unwrap().memories, 0);
+
+        // Bring primary back up and let background worker drain automatically.
+        up.store(true, Ordering::SeqCst);
+        let wait = tokio::time::timeout(Duration::from_secs(3), async {
+            while mgr.pending_count() > 0 {
+                tokio::time::sleep(Duration::from_millis(15)).await;
+            }
+        })
+        .await;
+        assert!(wait.is_ok(), "backlog did not drain after recovery");
+        assert_eq!(store.counts().unwrap().memories, 1);
+
+        // Authorization change must never retry or fail over.
+        let p_auth_calls = Arc::new(AtomicUsize::new(0));
+        let b_auth_calls = Arc::new(AtomicUsize::new(0));
+        let pa = Arc::clone(&p_auth_calls);
+        let ba = Arc::clone(&b_auth_calls);
+        let t2 = base + chrono::Duration::minutes(10);
+        store
+            .insert_segment("mic", "device", t2, t2 + chrono::Duration::seconds(5), Some("zh"), "停用测试")
+            .unwrap();
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::with_fn("primary", move |_| {
+            pa.fetch_add(1, Ordering::SeqCst);
+            Err(crate::llm::LlmError::new("authorization_changed", "disabled"))
+        }))));
+        mgr.set_backup_provider_override(Some(Arc::new(MockLlmProvider::with_fn("backup", move |_| {
+            ba.fetch_add(1, Ordering::SeqCst);
+            Ok(r#"{"continuation":"none","new_items":[{"lines":[1],"title":"不应调用","summary":"不应调用"}]}"#.into())
+        }))));
+        assert!(!mgr.organize_now("manual").await.ok);
+        assert_eq!(p_auth_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(b_auth_calls.load(Ordering::SeqCst), 0);
+
+        drop(mgr);
+        drop(store);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn merge_omitted_fields_inherit_prior_and_explicit_update_or_empty_clears() {
+        let (dir, store) = temp_store("merge-three-way");
+        let base = Utc.with_ymd_and_hms(2027, 1, 2, 15, 0, 0).unwrap();
+        let s1 = store
+            .insert_segment("mic", "device", base, base + chrono::Duration::seconds(5), Some("zh"), "我周五前发清单")
+            .unwrap();
+        store
+            .with_conn(|conn| {
+                conn.execute("UPDATE segments SET speaker = 'me' WHERE id = ?1", [s1])?;
+                Ok(())
+            })
+            .unwrap();
+        let mgr = Arc::new(OrganizeManager::new(store.clone(), 0));
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::fixed(
+            "mock",
+            r#"{"continuation":"none","new_items":[{"lines":[1],"title":"发布准备","summary":"讨论发布","interaction":"conversation","decisions":["周五发布"],"my_todos":["发清单"],"my_todo_lines":[1],"their_commitments":["小李验收"],"next":["灰度 10%"]}]}"#,
+        ))));
+        assert_eq!(mgr.organize_now("manual").await.created_memories, 1);
+
+        // Merge 1: omit all 4 structured fields -> all 4 AND my_todo_evidence survive unchanged!
+        let t2 = base + chrono::Duration::minutes(5);
+        store
+            .insert_segment("mic", "device", t2, t2 + chrono::Duration::seconds(5), Some("zh"), "补充背景说明")
+            .unwrap();
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::fixed(
+            "mock",
+            r#"{"continuation":"merge","merged":{"lines":[1],"title":"发布准备","summary":"讨论发布及补充背景"}}"#,
+        ))));
+        assert_eq!(mgr.organize_now("manual").await.created_memories, 0);
+        let (m_after_1, _) = store.get_conversation_context(1).unwrap().unwrap();
+        let d1: Value = serde_json::from_str(m_after_1.details.as_deref().unwrap()).unwrap();
+        assert_eq!(d1["decisions"], json!(["周五发布"]));
+        assert_eq!(d1["my_todos"], json!(["发清单"]));
+        assert_eq!(d1["my_todo_evidence"], json!([s1]));
+        assert_eq!(d1["their_commitments"], json!(["小李验收"]));
+        assert_eq!(d1["next"], json!(["灰度 10%"]));
+
+        // Merge 2: update decisions, explicitly clear my_todos & next with [], omit their_commitments.
+        let t3 = base + chrono::Duration::minutes(10);
+        store
+            .insert_segment("mic", "device", t3, t3 + chrono::Duration::seconds(5), Some("zh"), "改周一发，清单不用发了")
+            .unwrap();
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::fixed(
+            "mock",
+            r#"{"continuation":"merge","merged":{"lines":[1],"title":"发布准备","summary":"改为周一发布，清单取消","decisions":["周一发布"],"my_todos":[],"next":[]}}"#,
+        ))));
+        assert_eq!(mgr.organize_now("manual").await.created_memories, 0);
+        let (m_after_2, _) = store.get_conversation_context(1).unwrap().unwrap();
+        let d2: Value = serde_json::from_str(m_after_2.details.as_deref().unwrap()).unwrap();
+        assert_eq!(d2["decisions"], json!(["周一发布"]));
+        assert_eq!(d2["their_commitments"], json!(["小李验收"]));
+        assert!(d2.get("my_todos").is_none());
+        assert!(d2.get("my_todo_evidence").is_none());
+        assert!(d2.get("next").is_none());
+
+        drop(mgr);
+        drop(store);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn first_failure_cooldown_blocks_other_tasks_and_honors_retry_after() {
+        let (dir, store) = temp_store("first-failure-cooldown");
+        crate::guided::save_guided_settings(
+            &store,
+            &crate::guided::GuidedSettings {
+                auto_organize: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let base = Utc.with_ymd_and_hms(2027, 1, 2, 16, 0, 0).unwrap();
+        store
+            .insert_segment("mic", "device", base, base + chrono::Duration::seconds(5), Some("zh"), "任务A")
+            .unwrap();
+        let p_calls = Arc::new(AtomicUsize::new(0));
+        let b_calls = Arc::new(AtomicUsize::new(0));
+        let pc = Arc::clone(&p_calls);
+        let bc = Arc::clone(&b_calls);
+
+        let mgr = Arc::new(OrganizeManager::new(store.clone(), 0));
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::with_fn("primary", move |_| {
+            if pc.fetch_add(1, Ordering::SeqCst) == 0 {
+                Err(crate::llm::LlmError::with_retry_after("rate_limited", "HTTP 429", Some(1)))
+            } else {
+                Err(crate::llm::LlmError::new("upstream_error", "HTTP 503"))
+            }
+        }))));
+        mgr.set_backup_provider_override(Some(Arc::new(MockLlmProvider::with_fn("backup", move |_| {
+            bc.fetch_add(1, Ordering::SeqCst);
+            Ok(r#"{"continuation":"none","new_items":[{"lines":[1],"title":"备用完成","summary":"备用模型接管"}]}"#.into())
+        }))));
+
+        // 1st failure records 1s Retry-After cooldown.
+        assert!(!mgr.organize_now("manual").await.ok);
+        assert_eq!(p_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(b_calls.load(Ordering::SeqCst), 0);
+
+        // Another task invoked immediately MUST respect cooldown and NOT hit primary again.
+        let r_blocked = mgr.organize_now("manual").await;
+        assert!(!r_blocked.ok);
+        assert_eq!(p_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(b_calls.load(Ordering::SeqCst), 0);
+        assert!(r_blocked.error.unwrap_or_default().contains("冷却中"));
+
+        // After Retry-After (1s) expires, primary is retried first -> fails #2 -> fails over to backup!
+        tokio::time::sleep(Duration::from_millis(1050)).await;
+        let r_after = mgr.organize_now("manual").await;
+        assert!(r_after.ok, "{:?}", r_after.error);
+        assert_eq!(p_calls.load(Ordering::SeqCst), 2);
+        assert_eq!(b_calls.load(Ordering::SeqCst), 1);
+
+        drop(mgr);
+        drop(store);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn merge_preserves_historical_items_even_when_interaction_is_non_conversation() {
+        let (dir, store) = temp_store("merge-non-conv-inherit");
+        crate::guided::save_guided_settings(
+            &store,
+            &crate::guided::GuidedSettings {
+                auto_organize: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let base = Utc.with_ymd_and_hms(2027, 1, 2, 17, 0, 0).unwrap();
+        let s1 = store
+            .insert_segment("mic", "device", base, base + chrono::Duration::seconds(5), Some("zh"), "我周五前交报告")
+            .unwrap();
+        store
+            .with_conn(|conn| {
+                conn.execute("UPDATE segments SET speaker = 'me' WHERE id = ?1", [s1])?;
+                Ok(())
+            })
+            .unwrap();
+        let mgr = Arc::new(OrganizeManager::new(store.clone(), 0));
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::fixed(
+            "mock",
+            r#"{"continuation":"none","new_items":[{"lines":[1],"title":"报告","summary":"讨论报告","interaction":"conversation","decisions":["周五定稿"],"my_todos":["交报告"],"my_todo_lines":[1],"their_commitments":["小王复核"],"next":["下周一汇报"]}]}"#,
+        ))));
+        assert_eq!(mgr.organize_now("manual").await.created_memories, 1);
+
+        // Merge classified as `monologue` omitting all 4 structured fields -> ALL 4 + evidence survive!
+        let t2 = base + chrono::Duration::minutes(5);
+        store
+            .insert_segment("mic", "device", t2, t2 + chrono::Duration::seconds(5), Some("zh"), "自言自语补充")
+            .unwrap();
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::fixed(
+            "mock",
+            r#"{"continuation":"merge","merged":{"lines":[1],"title":"报告","summary":"补充自言自语","interaction":"monologue"}}"#,
+        ))));
+        assert_eq!(mgr.organize_now("manual").await.created_memories, 0);
+        let (m1, _) = store.get_conversation_context(1).unwrap().unwrap();
+        let d1: Value = serde_json::from_str(m1.details.as_deref().unwrap()).unwrap();
+        assert_eq!(d1["decisions"], json!(["周五定稿"]));
+        assert_eq!(d1["my_todos"], json!(["交报告"]));
+        assert_eq!(d1["my_todo_evidence"], json!([s1]));
+        assert_eq!(d1["their_commitments"], json!(["小王复核"]));
+        assert_eq!(d1["next"], json!(["下周一汇报"]));
+
+        // Merge classified as `dictation` updates decisions & explicitly clears my_todos:[], omits others.
+        let t3 = base + chrono::Duration::minutes(10);
+        store
+            .insert_segment("mic", "device", t3, t3 + chrono::Duration::seconds(5), Some("zh"), "改为下周二定稿")
+            .unwrap();
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::fixed(
+            "mock",
+            r#"{"continuation":"merge","merged":{"lines":[1],"title":"报告","summary":"改为下周二定稿","interaction":"dictation","decisions":["下周二定稿"],"my_todos":[]}}"#,
+        ))));
+        assert_eq!(mgr.organize_now("manual").await.created_memories, 0);
+        let (m2, _) = store.get_conversation_context(1).unwrap().unwrap();
+        let d2: Value = serde_json::from_str(m2.details.as_deref().unwrap()).unwrap();
+        assert_eq!(d2["decisions"], json!(["下周二定稿"]));
+        assert!(d2.get("my_todos").is_none());
+        assert!(d2.get("my_todo_evidence").is_none());
+        assert_eq!(d2["their_commitments"], json!(["小王复核"]));
+        assert_eq!(d2["next"], json!(["下周一汇报"]));
+
+        // Merge classified as `ai_command` omitting remaining fields -> still preserved!
+        let t4 = base + chrono::Duration::minutes(15);
+        store
+            .insert_segment("mic", "device", t4, t4 + chrono::Duration::seconds(5), Some("zh"), "帮我记一下")
+            .unwrap();
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::fixed(
+            "mock",
+            r#"{"continuation":"merge","merged":{"lines":[1],"title":"报告","summary":"继续记录","interaction":"ai_command"}}"#,
+        ))));
+        assert_eq!(mgr.organize_now("manual").await.created_memories, 0);
+        let (m3, _) = store.get_conversation_context(1).unwrap().unwrap();
+        let d3: Value = serde_json::from_str(m3.details.as_deref().unwrap()).unwrap();
+        assert_eq!(d3["decisions"], json!(["下周二定稿"]));
+        assert_eq!(d3["their_commitments"], json!(["小王复核"]));
+        assert_eq!(d3["next"], json!(["下周一汇报"]));
+
+        drop(mgr);
+        drop(store);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn backup_cooldown_is_independent_from_primary_cooldown() {
+        let (dir, store) = temp_store("independent-backup-cooldown");
+        crate::guided::save_guided_settings(
+            &store,
+            &crate::guided::GuidedSettings {
+                auto_organize: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let base = Utc.with_ymd_and_hms(2027, 1, 2, 18, 0, 0).unwrap();
+        store
+            .insert_segment("mic", "device", base, base + chrono::Duration::seconds(5), Some("zh"), "独立冷却")
+            .unwrap();
+        let p_calls = Arc::new(AtomicUsize::new(0));
+        let b_calls = Arc::new(AtomicUsize::new(0));
+        let b_up = Arc::new(AtomicBool::new(false));
+        let pc = Arc::clone(&p_calls);
+        let bc = Arc::clone(&b_calls);
+        let bu = Arc::clone(&b_up);
+
+        let mgr = Arc::new(OrganizeManager::new(store.clone(), 0));
+        mgr.set_retry_base_delay(Duration::from_millis(50));
+        mgr.set_provider_override(Some(Arc::new(MockLlmProvider::with_fn("primary", move |_| {
+            let n = pc.fetch_add(1, Ordering::SeqCst);
+            if n == 0 {
+                // First failure uses short base_backoff (50ms).
+                Err(crate::llm::LlmError::new("upstream_error", "HTTP 503"))
+            } else {
+                // Second failure enters 2s primary cooldown.
+                Err(crate::llm::LlmError::with_retry_after("rate_limited", "HTTP 429", Some(2)))
+            }
+        }))));
+        mgr.set_backup_provider_override(Some(Arc::new(MockLlmProvider::with_fn("backup", move |_| {
+            bc.fetch_add(1, Ordering::SeqCst);
+            if bu.load(Ordering::SeqCst) {
+                Ok(r#"{"continuation":"none","new_items":[{"lines":[1],"title":"备用恢复","summary":"备用恢复成功"}]}"#.into())
+            } else {
+                Err(crate::llm::LlmError::with_retry_after("rate_limited", "HTTP 429", Some(1)))
+            }
+        }))));
+
+        // 1st failure on primary (50ms cooldown).
+        assert!(!mgr.organize_now("manual").await.ok);
+        assert_eq!(p_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(b_calls.load(Ordering::SeqCst), 0);
+
+        // Wait past 50ms -> 2nd failure on primary (2s cooldown) -> tries backup -> backup fails (1s cooldown).
+        tokio::time::sleep(Duration::from_millis(70)).await;
+        assert!(!mgr.organize_now("manual").await.ok);
+        assert_eq!(p_calls.load(Ordering::SeqCst), 2);
+        assert_eq!(b_calls.load(Ordering::SeqCst), 1);
+
+        // Immediate next request while BOTH primary (2s) and backup (1s) are cooling down -> NEITHER called!
+        let r_both_cooling = mgr.organize_now("manual").await;
+        assert!(!r_both_cooling.ok);
+        assert_eq!(p_calls.load(Ordering::SeqCst), 2);
+        assert_eq!(b_calls.load(Ordering::SeqCst), 1);
+        assert!(r_both_cooling.error.unwrap_or_default().contains("备用模型冷却中"));
+
+        // Wait past backup's 1s cooldown (while primary is still in 2s cooldown) -> calls backup and succeeds!
+        tokio::time::sleep(Duration::from_millis(1050)).await;
+        b_up.store(true, Ordering::SeqCst);
+        let r_backup_ok = mgr.organize_now("manual").await;
+        assert!(r_backup_ok.ok, "{:?}", r_backup_ok.error);
+        assert_eq!(p_calls.load(Ordering::SeqCst), 2);
+        assert_eq!(b_calls.load(Ordering::SeqCst), 2);
+
+        drop(mgr);
+        drop(store);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

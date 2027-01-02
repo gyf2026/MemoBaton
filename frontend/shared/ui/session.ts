@@ -43,6 +43,7 @@ export class Session {
   cloudSpeech?: { baseUrl: string; model: string; apiKey: string };
   readonly approvals = new Set<string>();
   readonly drafts: Map<string, Model> = new Map();
+  readonly draftSecrets: Map<string, { provider: string; url: string; secret: string }> = new Map();
   readonly probes = new Map<string, string>();
   preferenceKey = "";
   private desktopScopes: string[] = [];
@@ -219,6 +220,7 @@ export class Session {
     this.cloudSpeech = undefined;
     this.approvals.clear();
     this.drafts.clear();
+    this.draftSecrets.clear();
     this.probes.clear();
   }
 }

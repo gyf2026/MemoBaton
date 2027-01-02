@@ -129,6 +129,29 @@ export function advertised(urls: string[]) {
   ];
 }
 export type Model = { url: string; provider: string; model: string };
+export function canonicalLlmEndpointUrl(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  try {
+    const u = new URL(trimmed);
+    const path = u.pathname.replace(/\/+$/, "");
+    return `${u.origin.toLowerCase()}${path}${u.search}`;
+  } catch {
+    return trimmed.replace(/\/+$/, "");
+  }
+}
+export function sameLlmEndpoint(
+  aProvider: string,
+  aUrl: string,
+  bProvider: string,
+  bUrl: string,
+): boolean {
+  const pa = aProvider.trim().toLowerCase();
+  const pb = bProvider.trim().toLowerCase();
+  const ua = canonicalLlmEndpointUrl(aUrl);
+  const ub = canonicalLlmEndpointUrl(bUrl);
+  return Boolean(pa && pb && pa === pb && ua && ub && ua === ub);
+}
 export function approvalKey(input: Model) {
   return JSON.stringify([input.provider, endpoint(input.url).url, input.model]);
 }

@@ -129,6 +129,8 @@ impl Previous {
             "title": self.title,
             "summary": self.text,
             "scene": info.get("scene").cloned().unwrap_or(Value::Null),
+            "interaction": info.get("interaction").cloned().unwrap_or(Value::Null),
+            "people": info.get("people").cloned().unwrap_or_else(|| json!([])),
             "topics": info.get("topics").cloned().unwrap_or_else(|| json!([])),
             "covers_from": self.from,
             "covers_to": self.to,

@@ -83,10 +83,9 @@ module.exports = async function settings(browser, url, owner) {
     assert.equal(r.request().postDataJSON().provider, "openrouter");
     await r.fulfill({ json: { models: ["test-one", "test-two"] } });
   });
-  page.once("dialog", (d) => d.dismiss());
-  await button("获取模型");
-  assert.equal(requested, 0);
-  page.once("dialog", (d) => d.accept());
+  page.on("dialog", (d) => {
+    throw new Error("unexpected dialog during model configuration: " + d.message());
+  });
   await button("获取模型");
   await page.getByLabel("可用模型").selectOption("test-one");
   assert.equal(await key.inputValue(), "sample-key");
@@ -94,12 +93,21 @@ module.exports = async function settings(browser, url, owner) {
   await button("备用接入点");
   assert.equal(await key.inputValue(), "");
   await choose.selectOption({ label: "MiniMax" });
-  page.once("dialog", (d) => d.accept());
   await button("获取模型");
   await page.getByText(/获取失败，请检查地址/).waitFor();
   await page.getByPlaceholder("模型名称").fill("backup");
   await button("主接入点");
   assert.equal(await page.getByPlaceholder("模型名称").inputValue(), "test-one");
+  assert.equal(await key.getAttribute("placeholder"), "未修改");
+  let testedKey = null;
+  await page.route("**/api/admin/llm/test", async (r) => {
+    testedKey = r.request().postDataJSON().api_key;
+    await r.fulfill({ json: { ok: true, model: "test-one", reply: "OK" } });
+  });
+  await button("测试连接");
+  await page.getByText("连接正常（test-one）：OK").waitFor();
+  assert.equal(testedKey, "sample-key");
+  page.removeAllListeners("dialog");
   await button("备用接入点");
   assert.equal(await page.getByPlaceholder("模型名称").inputValue(), "backup");
   const auto = page.getByRole("switch", { name: "自动整理" });

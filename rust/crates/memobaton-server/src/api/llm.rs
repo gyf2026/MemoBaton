@@ -9,8 +9,8 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use memobaton_core::access::ReadPolicy;
 use memobaton_core::llm::{
-    can_reuse_api_key, save_llm_config, ChatMessage, LlmConfig, LlmProvider,
-    OpenAiCompatLlmProvider,
+    can_reuse_api_key, save_backup_llm_config, save_llm_config, ChatMessage, LlmConfig,
+    LlmProvider, OpenAiCompatLlmProvider,
 };
 use memobaton_core::rules;
 use memobaton_core::store::{FeedItem, FeedQuery, StoreError};
@@ -25,6 +25,8 @@ use std::sync::Arc;
 #[derive(Debug, Default, Deserialize)]
 pub(super) struct AdminLlmBody {
     #[serde(default)]
+    slot: Option<String>,
+    #[serde(default)]
     provider: String,
     #[serde(default)]
     model: Option<String>,
@@ -36,9 +38,17 @@ pub(super) struct AdminLlmBody {
     consent: Option<bool>,
 }
 
+fn is_backup_slot(slot: Option<&str>) -> bool {
+    slot.is_some_and(|s| s.trim().eq_ignore_ascii_case("backup"))
+}
+
 impl AdminLlmBody {
     /// Saving and probing must use identical target, consent and key-reuse rules.
-    fn resolve(self, existing: Option<&LlmConfig>) -> LlmConfig {
+    fn resolve_with_fallback(
+        self,
+        primary_existing: Option<&LlmConfig>,
+        secondary_existing: Option<&LlmConfig>,
+    ) -> LlmConfig {
         let mut cfg = LlmConfig {
             provider: self.provider.trim().to_string(),
             model: self.model.unwrap_or_default().trim().to_string(),
@@ -46,7 +56,7 @@ impl AdminLlmBody {
             api_key: self.api_key.unwrap_or_default().trim().to_string(),
             consent: self.consent.unwrap_or(false),
         };
-        if let Some(previous) = existing {
+        if let Some(previous) = primary_existing {
             if cfg.provider.is_empty() {
                 cfg.provider = previous.provider.clone();
             }
@@ -60,6 +70,14 @@ impl AdminLlmBody {
                     == memobaton_core::llm::canonical_llm_endpoint_key(&target)
             {
                 cfg.model = previous.model.clone();
+            }
+        }
+        if cfg.api_key.is_empty() {
+            if let Some(other) = secondary_existing {
+                let target = cfg.effective_base_url();
+                if can_reuse_api_key(other, &cfg.provider, &target) {
+                    cfg.api_key = other.api_key.clone();
+                }
             }
         }
         cfg
@@ -81,28 +99,59 @@ pub(super) async fn post_admin_llm(
     if let Err(resp) = resolve_owner_auth(&state, &headers, true) {
         return resp;
     }
+    let backup = is_backup_slot(body.slot.as_deref());
     if body.provider.trim().is_empty() {
-        return post_admin_llm_disable(State(state), headers).await;
+        let slot_body = if backup {
+            Bytes::from_static(br#"{"slot":"backup"}"#)
+        } else {
+            Bytes::new()
+        };
+        return post_admin_llm_disable(State(state), headers, slot_body).await;
     }
 
-    let cfg = body.resolve(state.effective_llm_config().as_ref());
+    let (primary_baseline, secondary_baseline) = if backup {
+        (
+            state.organizer.effective_backup_llm_config(),
+            state.effective_llm_config(),
+        )
+    } else {
+        (
+            state.effective_llm_config(),
+            state.organizer.effective_backup_llm_config(),
+        )
+    };
+    let cfg = body.resolve_with_fallback(primary_baseline.as_ref(), secondary_baseline.as_ref());
     let effective_url = cfg.effective_base_url();
     if let Err(e) = cfg.validate() {
         return json_error(StatusCode::BAD_REQUEST, e.code, &e.message, None);
     }
 
-    let result = save_llm_config(&state.store, Some(&cfg));
+    let result = if backup {
+        save_backup_llm_config(&state.store, Some(&cfg))
+    } else {
+        save_llm_config(&state.store, Some(&cfg))
+    };
+    if backup {
+        state.organizer.reset_backup_health();
+    } else {
+        state.organizer.reset_primary_health();
+    }
     state.organizer.refresh_worker();
     match result {
-        Ok(()) => Json(json!({
-            "ok": true,
-            "configured": cfg.is_configured(),
-            "provider": cfg.provider,
-            "model": cfg.model,
-            "base_url": effective_url,
-            "has_api_key": !cfg.api_key.trim().is_empty(),
-        }))
-        .into_response(),
+        Ok(()) => {
+            let mut payload = json!({
+                "ok": true,
+                "configured": cfg.is_configured(),
+                "provider": cfg.provider,
+                "model": cfg.model,
+                "base_url": effective_url,
+                "has_api_key": !cfg.api_key.trim().is_empty(),
+            });
+            if backup {
+                payload["slot"] = json!("backup");
+            }
+            Json(payload).into_response()
+        }
         Err(StoreError::ReadOnly) => {
             json_error(StatusCode::CONFLICT, "read_only_db", "database is read-only", None)
         }
@@ -113,22 +162,43 @@ pub(super) async fn post_admin_llm(
 pub(super) async fn post_admin_llm_disable(
     State(state): State<Arc<AppState>>,
     headers: HeaderMap,
+    body: Bytes,
 ) -> Response {
     if let Err(resp) = resolve_owner_auth(&state, &headers, true) {
         return resp;
     }
-    let result = save_llm_config(&state.store, None);
+    let slot_req: Option<AdminLlmBody> = if body.iter().all(|b| b.is_ascii_whitespace()) {
+        None
+    } else {
+        serde_json::from_slice(&body).ok()
+    };
+    let backup = is_backup_slot(slot_req.as_ref().and_then(|s| s.slot.as_deref()));
+    let result = if backup {
+        save_backup_llm_config(&state.store, None)
+    } else {
+        save_llm_config(&state.store, None)
+    };
+    if backup {
+        state.organizer.reset_backup_health();
+    } else {
+        state.organizer.reset_primary_health();
+    }
     state.organizer.refresh_worker();
     match result {
-        Ok(()) => Json(json!({
-            "ok": true,
-            "configured": false,
-            "provider": "",
-            "model": "",
-            "base_url": "",
-            "has_api_key": false,
-        }))
-        .into_response(),
+        Ok(()) => {
+            let mut payload = json!({
+                "ok": true,
+                "configured": false,
+                "provider": "",
+                "model": "",
+                "base_url": "",
+                "has_api_key": false,
+            });
+            if backup {
+                payload["slot"] = json!("backup");
+            }
+            Json(payload).into_response()
+        }
         Err(StoreError::ReadOnly) => {
             json_error(StatusCode::CONFLICT, "read_only_db", "database is read-only", None)
         }
@@ -147,11 +217,24 @@ pub(super) async fn post_admin_llm_models(
     if !state.organizer.permits_test() {
         return json_error(StatusCode::BAD_REQUEST, "llm_not_configured", "模型已停用或配置损坏", None);
     }
-    let baseline = state.effective_llm_config();
-    let cfg = input.resolve(baseline.as_ref());
+    let backup = is_backup_slot(input.slot.as_deref());
+    let primary_baseline = state.effective_llm_config();
+    let backup_baseline = state.organizer.effective_backup_llm_config();
+    let cfg = if backup {
+        input.resolve_with_fallback(backup_baseline.as_ref(), primary_baseline.as_ref())
+    } else {
+        input.resolve_with_fallback(primary_baseline.as_ref(), backup_baseline.as_ref())
+    };
     match OpenAiCompatLlmProvider::list_models(&cfg, || {
-        state.organizer.permits_test() && state.effective_llm_config() == baseline
-    }).await {
+        state.organizer.permits_test()
+            && if backup {
+                state.organizer.effective_backup_llm_config() == backup_baseline
+            } else {
+                state.effective_llm_config() == primary_baseline
+            }
+    })
+    .await
+    {
         Ok(models) => Json(json!({ "models": models })).into_response(),
         Err(e) => {
             let status = match e.code {
@@ -175,7 +258,8 @@ pub(super) async fn post_admin_llm_test(
     if !state.organizer.permits_test() {
         return json_error(StatusCode::BAD_REQUEST, "llm_not_configured", "模型已停用或配置损坏，请先保存配置", None);
     }
-    let baseline = state.effective_llm_config();
+    let primary_baseline = state.effective_llm_config();
+    let backup_baseline = state.organizer.effective_backup_llm_config();
     let supplied: Option<AdminLlmBody> = if body.iter().all(|b| b.is_ascii_whitespace()) {
         None
     } else {
@@ -191,6 +275,7 @@ pub(super) async fn post_admin_llm_test(
             }
         }
     };
+    let backup = is_backup_slot(supplied.as_ref().and_then(|s| s.slot.as_deref()));
 
     let cfg = if let Some(input) = supplied.filter(|s| {
         !s.provider.trim().is_empty()
@@ -199,9 +284,25 @@ pub(super) async fn post_admin_llm_test(
             || s.api_key.as_deref().is_some_and(|v| !v.trim().is_empty())
             || s.consent.is_some()
     }) {
-        input.resolve(baseline.as_ref())
+        if backup {
+            input.resolve_with_fallback(backup_baseline.as_ref(), primary_baseline.as_ref())
+        } else {
+            input.resolve_with_fallback(primary_baseline.as_ref(), backup_baseline.as_ref())
+        }
+    } else if backup {
+        match backup_baseline.clone() {
+            Some(c) if c.is_configured() => c,
+            _ => {
+                return json_error(
+                    StatusCode::BAD_REQUEST,
+                    "llm_not_configured",
+                    "未配置备用语言模型",
+                    None,
+                )
+            }
+        }
     } else {
-        match baseline.clone() {
+        match primary_baseline.clone() {
             Some(c) if c.is_configured() => c,
             _ => {
                 return json_error(
@@ -219,7 +320,12 @@ pub(super) async fn post_admin_llm_test(
         Err(e) => return json_error(StatusCode::BAD_REQUEST, e.code, &e.message, None),
     };
     let provider = provider.with_authorization(move || {
-        state.organizer.permits_test() && state.effective_llm_config() == baseline
+        state.organizer.permits_test()
+            && if backup {
+                state.organizer.effective_backup_llm_config() == backup_baseline
+            } else {
+                state.effective_llm_config() == primary_baseline
+            }
     });
     let messages = vec![
         ChatMessage::system("Reply briefly with OK."),

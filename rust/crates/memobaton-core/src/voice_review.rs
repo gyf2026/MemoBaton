@@ -435,66 +435,74 @@ pub async fn review_commitments(store: &Store, provider: &dyn LlmProvider) -> Re
         ChatMessage::user(user_content),
     ];
 
-    let reply = provider
-        .chat(&messages, Some(2048), Some(0.1))
-        .await
-        .map_err(|e| e.message)?;
-
-    let parsed = parse_json_object(&reply.text)
-        .ok_or_else(|| "模型未返回合法 JSON 对象".to_string())?;
-    let reviews = parsed
-        .get("reviews")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "模型响应缺少 reviews 数组".to_string())?;
-
-    let mut validated: Vec<(&CommitmentCandidate, &str, &str, String)> = Vec::new();
-    for entry in reviews {
-        let Some(obj) = entry.as_object() else {
-            continue;
-        };
-        let Some(item_idx) = obj.get("item").and_then(Value::as_u64) else {
-            continue;
-        };
-        if item_idx == 0 || item_idx as usize > candidates.len() {
-            continue;
-        }
-        let Some(status) = obj.get("status").and_then(Value::as_str) else {
-            continue;
-        };
-        if !matches!(status, "completed" | "superseded" | "open") {
-            continue;
-        }
-        let evid = obj
-            .get("evidence_id")
-            .or_else(|| obj.get("evidence_memory_id"))
-            .or_else(|| obj.get("evidence"))
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .unwrap_or("");
-        if evid.is_empty() {
-            continue;
-        }
-        let candidate = &candidates[item_idx as usize - 1];
-        // Cannot cite self, and cited evidence must exist and be strictly newer.
-        if evid == candidate.memory_id_str {
-            continue;
-        }
-        let Some(evid_at) = evidence_times.get(evid) else {
-            continue;
-        };
-        if *evid_at <= candidate.at {
-            continue;
-        }
-        if status == "open" && candidate.prior_status.is_none() {
-            continue;
-        }
-        let reason = obj
-            .get("reason")
-            .and_then(Value::as_str)
-            .map(|s| truncate_chars(s, 200))
-            .unwrap_or_default();
-        validated.push((candidate, status, evid, reason));
-    }
+    let (validated, _) = crate::llm::chat_and_parse(
+        provider,
+        &messages,
+        Some(2048),
+        Some(0.1),
+        |raw| {
+            let parsed = parse_json_object(raw)
+                .ok_or_else(|| "模型未返回合法 JSON 对象".to_string())?;
+            let reviews = parsed
+                .get("reviews")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "模型响应缺少 reviews 数组".to_string())?;
+            let mut out: Vec<(&CommitmentCandidate, &str, String, String)> = Vec::new();
+            for entry in reviews {
+                let Some(obj) = entry.as_object() else {
+                    continue;
+                };
+                let Some(item_idx) = obj.get("item").and_then(Value::as_u64) else {
+                    continue;
+                };
+                if item_idx == 0 || item_idx as usize > candidates.len() {
+                    continue;
+                }
+                let Some(status) = obj.get("status").and_then(Value::as_str) else {
+                    continue;
+                };
+                let status_str = match status {
+                    "completed" => "completed",
+                    "superseded" => "superseded",
+                    "open" => "open",
+                    _ => continue,
+                };
+                let evid = obj
+                    .get("evidence_id")
+                    .or_else(|| obj.get("evidence_memory_id"))
+                    .or_else(|| obj.get("evidence"))
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .unwrap_or("");
+                if evid.is_empty() {
+                    continue;
+                }
+                let candidate = &candidates[item_idx as usize - 1];
+                // Cannot cite self, and cited evidence must exist and be strictly newer.
+                if evid == candidate.memory_id_str {
+                    continue;
+                }
+                let Some(evid_at) = evidence_times.get(evid) else {
+                    continue;
+                };
+                if *evid_at <= candidate.at {
+                    continue;
+                }
+                if status_str == "open" && candidate.prior_status.is_none() {
+                    continue;
+                }
+                let reason = obj
+                    .get("reason")
+                    .and_then(Value::as_str)
+                    .map(|s| truncate_chars(s, 200))
+                    .unwrap_or_default();
+                out.push((candidate, status_str, evid.to_string(), reason));
+            }
+            Ok(out)
+        },
+    )
+    .await
+    .map_err(|e| e.message().to_string())?;
 
     let reviewed_at = to_iso(now);
     let updated = store
@@ -686,71 +694,75 @@ pub async fn review_recent_focus(store: &Store, provider: &dyn LlmProvider) -> R
         ChatMessage::system(RECENT_FOCUS_PROMPT),
         ChatMessage::user(user_msg),
     ];
-    let reply = provider
-        .chat(&messages, Some(2048), Some(0.1))
-        .await
-        .map_err(|e| e.message)?;
-
-    let parsed = parse_json_object(&reply.text)
-        .ok_or_else(|| "模型未返回合法 JSON 对象".to_string())?;
-    let rows = parsed
-        .get("items")
-        .and_then(Value::as_array)
-        .ok_or_else(|| "模型响应缺少 items 数组".to_string())?;
-
-    let mut items = Vec::new();
-    for row in rows.iter().take(MAX_FOCUS_ITEMS) {
-        let Some(obj) = row.as_object() else {
-            continue;
-        };
-        let title = obj
-            .get("title")
-            .and_then(Value::as_str)
-            .map(|s| truncate_chars(s, 120))
-            .unwrap_or_default();
-        let summary = obj
-            .get("summary")
-            .and_then(Value::as_str)
-            .map(|s| truncate_chars(s, 600))
-            .unwrap_or_default();
-        if title.is_empty() || summary.is_empty() {
-            continue;
-        }
-        let mut seen_ev = HashSet::new();
-        let evidence_ids: Vec<String> = obj
-            .get("evidence_ids")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(str::trim)
-            .filter(|id| valid_ids.contains(*id) && seen_ev.insert((*id).to_string()))
-            .map(ToOwned::to_owned)
-            .collect();
-        if evidence_ids.is_empty() {
-            continue;
-        }
-        let project_id = obj
-            .get("project_id")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned);
-        let blockers = extract_string_list(obj.get("blockers"), 10, 200);
-        let next_steps = extract_string_list(obj.get("next_steps"), 10, 200);
-        items.push(RecentFocusItem {
-            title,
-            summary,
-            project_id,
-            blockers,
-            next_steps,
-            evidence_ids,
-        });
-    }
-
-    if !rows.is_empty() && items.is_empty() {
-        return Err("模型返回的近期关注条目均未通过证据校验".into());
-    }
+    let (items, _) = crate::llm::chat_and_parse(
+        provider,
+        &messages,
+        Some(2048),
+        Some(0.1),
+        |raw| {
+            let parsed = parse_json_object(raw)
+                .ok_or_else(|| "模型未返回合法 JSON 对象".to_string())?;
+            let rows = parsed
+                .get("items")
+                .and_then(Value::as_array)
+                .ok_or_else(|| "模型响应缺少 items 数组".to_string())?;
+            let mut items = Vec::new();
+            for row in rows.iter().take(MAX_FOCUS_ITEMS) {
+                let Some(obj) = row.as_object() else {
+                    continue;
+                };
+                let title = obj
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .map(|s| truncate_chars(s, 120))
+                    .unwrap_or_default();
+                let summary = obj
+                    .get("summary")
+                    .and_then(Value::as_str)
+                    .map(|s| truncate_chars(s, 600))
+                    .unwrap_or_default();
+                if title.is_empty() || summary.is_empty() {
+                    continue;
+                }
+                let mut seen_ev = HashSet::new();
+                let evidence_ids: Vec<String> = obj
+                    .get("evidence_ids")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(str::trim)
+                    .filter(|id| valid_ids.contains(*id) && seen_ev.insert((*id).to_string()))
+                    .map(ToOwned::to_owned)
+                    .collect();
+                if evidence_ids.is_empty() {
+                    continue;
+                }
+                let project_id = obj
+                    .get("project_id")
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(ToOwned::to_owned);
+                let blockers = extract_string_list(obj.get("blockers"), 10, 200);
+                let next_steps = extract_string_list(obj.get("next_steps"), 10, 200);
+                items.push(RecentFocusItem {
+                    title,
+                    summary,
+                    project_id,
+                    blockers,
+                    next_steps,
+                    evidence_ids,
+                });
+            }
+            if !rows.is_empty() && items.is_empty() {
+                return Err("模型返回的近期关注条目均未通过证据校验".into());
+            }
+            Ok(items)
+        },
+    )
+    .await
+    .map_err(|e| e.message().to_string())?;
 
     let state = RecentFocusState {
         updated_at: Some(updated_at),
@@ -1185,6 +1197,28 @@ mod tests {
         let bad_provider = MockLlmProvider::fixed("mock", "not json at all");
         assert!(review_recent_focus(&store, &bad_provider).await.is_err());
         assert_eq!(get_recent_focus(&store).unwrap().items.len(), 1);
+
+        // First bad JSON followed by valid JSON succeeds via 1-shot format retry
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let calls_ref = std::sync::Arc::clone(&calls);
+        let retry_provider = MockLlmProvider::with_fn("mock", move |msgs| {
+            if calls_ref.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                Ok("{\"wrong_key\":[]}".into())
+            } else {
+                assert!(msgs.last().unwrap().content.contains("缺少 items 数组"));
+                Ok(json!({
+                    "items": [{
+                        "title": "重试成功",
+                        "summary": "格式修正后完成",
+                        "evidence_ids": [format!("m:{m1}")]
+                    }]
+                })
+                .to_string())
+            }
+        });
+        assert_eq!(review_recent_focus(&store, &retry_provider).await.unwrap(), 1);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert_eq!(get_recent_focus(&store).unwrap().items[0].title, "重试成功");
 
         let _ = std::fs::remove_dir_all(dir);
     }

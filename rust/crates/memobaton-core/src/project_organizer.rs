@@ -250,10 +250,23 @@ impl ProjectOrganizer {
             ChatMessage::user(user_prompt),
         ];
 
-        let reply = match provider.chat(&messages, Some(1536), Some(0.2)).await {
-            Ok(r) => r,
+        let (draft, reply) = match crate::llm::chat_and_parse(
+            provider,
+            &messages,
+            Some(1536),
+            Some(0.2),
+            parse_draft,
+        )
+        .await
+        {
+            Ok(ok) => ok,
             Err(err) => {
-                let err_msg = err.to_string();
+                let (model_id, err_msg) = match err {
+                    crate::llm::ChatParseError::Provider(e) => (None, e.to_string()),
+                    crate::llm::ChatParseError::InvalidOutput { message, model } => {
+                        (Some(model), message)
+                    }
+                };
                 let conn = open_store_conn(store).map_err(|e| e.to_string())?;
                 if invalidated_by_delete {
                     invalidate_summary_row(&conn, &scope).map_err(|e| e.to_string())?;
@@ -270,32 +283,7 @@ impl ProjectOrganizer {
                         existing.as_ref().map(|r| r.covered_seq).unwrap_or(0)
                     },
                     processed_materials: 0,
-                    model_id: None,
-                    error: Some(err_msg),
-                });
-            }
-        };
-
-        let draft = match parse_draft(&reply.text) {
-            Ok(d) => d,
-            Err(err_msg) => {
-                let conn = open_store_conn(store).map_err(|e| e.to_string())?;
-                if invalidated_by_delete {
-                    invalidate_summary_row(&conn, &scope).map_err(|e| e.to_string())?;
-                }
-                record_failure(&conn, &scope, pid, existing.as_ref(), &err_msg)
-                    .map_err(|e| e.to_string())?;
-                return Ok(ProjectOrganizeOutcome {
-                    project_id: pid.to_string(),
-                    scope,
-                    status: "failed".to_string(),
-                    covered_seq: if invalidated_by_delete {
-                        0
-                    } else {
-                        existing.as_ref().map(|r| r.covered_seq).unwrap_or(0)
-                    },
-                    processed_materials: 0,
-                    model_id: Some(reply.model),
+                    model_id,
                     error: Some(err_msg),
                 });
             }
@@ -1107,6 +1095,27 @@ mod tests {
             VisibleSummaryResult::RestrictedFallback { .. }
         ));
 
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[tokio::test]
+    async fn organize_project_retries_once_on_invalid_json() {
+        let (dir, store) = temp_store("proj-retry");
+        insert_material(&store, "m1", "alpha", "agent:a", "hi", "ok");
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let calls_ref = std::sync::Arc::clone(&calls);
+        let llm = crate::llm::MockLlmProvider::with_fn("mock", move |msgs| {
+            if calls_ref.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
+                Ok("{\"summary\":\"\"}".into())
+            } else {
+                assert!(msgs.last().unwrap().content.contains("上一次输出无法按要求解析"));
+                Ok("{\"summary\":\"项目摘要\",\"overview\":\"\",\"progress\":[],\"decisions\":[],\"handoff_context\":\"\"}".into())
+            }
+        });
+        let org = ProjectOrganizer::new();
+        let out = org.organize_project(&store, &llm, "alpha", false).await.unwrap();
+        assert_eq!(out.status, "organized");
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

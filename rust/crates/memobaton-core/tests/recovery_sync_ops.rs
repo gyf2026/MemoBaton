@@ -313,6 +313,16 @@ fn backup_rejects_plaintext_secrets_and_restore_refuses_corrupt_or_existing_targ
     .unwrap();
     assert!(recovery::create_backup(&src, &backup_dir).is_err());
 
+    // Plaintext api_key in llm.backup_config must also be rejected.
+    src.set_kv(store::KV_LLM_CONFIG, "").unwrap();
+    src.set_kv(
+        store::KV_LLM_BACKUP_CONFIG,
+        r#"{"provider":"openai","model":"gpt-4o-mini","api_key":"sk-backup-leak"}"#,
+    )
+    .unwrap();
+    assert!(recovery::create_backup(&src, &backup_dir).is_err());
+    src.set_kv(store::KV_LLM_BACKUP_CONFIG, "").unwrap();
+
     // Nested secret in semantic.config.v1 must also be rejected.
     src.set_kv(store::KV_LLM_CONFIG, "").unwrap();
     src.set_kv(

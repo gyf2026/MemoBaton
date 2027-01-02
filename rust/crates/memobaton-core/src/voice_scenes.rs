@@ -119,10 +119,6 @@ pub(crate) struct Previous {
 }
 
 impl Previous {
-    pub(crate) fn evidence_len(&self) -> usize {
-        self.evidence.len()
-    }
-
     pub fn context(&self) -> Value {
         let info: Value = self
             .details
@@ -133,6 +129,8 @@ impl Previous {
             "title": self.title,
             "summary": self.text,
             "scene": info.get("scene").cloned().unwrap_or(Value::Null),
+            "interaction": info.get("interaction").cloned().unwrap_or(Value::Null),
+            "people": info.get("people").cloned().unwrap_or_else(|| json!([])),
             "topics": info.get("topics").cloned().unwrap_or_else(|| json!([])),
             "covers_from": self.from,
             "covers_to": self.to,
